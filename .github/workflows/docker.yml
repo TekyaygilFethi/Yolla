@@ -23,6 +23,9 @@ jobs:
           dotnet-version: "10.0.x"
       - run: dotnet build src/Yolla -c Release
 
+      - name: Verify browser SHA-256
+        run: node tests/sha256.mjs
+
       - name: Shell script syntax check
         run: bash -n scripts/install.sh tests/smoke.sh
 

@@ -22,7 +22,7 @@
     --line-strong: #d6d5cf;
     --text: #1a1a1a;
     --text-2: #5f5e59;
-    --text-3: #8f8e88;
+    --text-3: #676862;
     --accent: #1d5cf5;
     --accent-ink: #ffffff;
     --accent-soft: #e9efff;
@@ -46,7 +46,7 @@
     --line-strong: #34363c;
     --text: #ececea;
     --text-2: #a4a4a0;
-    --text-3: #6f6f6b;
+    --text-3: #a4a5aa;
     --accent: #5b8cff;
     --accent-ink: #0b1220;
     --accent-soft: #1b2540;
@@ -210,6 +210,51 @@
   .sheet input:focus { outline: none; border-color: var(--accent); background: var(--surface); }
   .sheet .btn { margin-top: 10px; }
 
+  .toolbar label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
+  .toolbar input { margin: 0; accent-color: var(--accent); width: 16px; height: 16px; }
+  .toolbar { flex-wrap: wrap; }
+  .tools button, .tabs button { min-height: 44px; }
+  .lang button { min-height: 36px; }
+  .minor { display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .minor .btn + .btn { margin: 0; }
+  .minor .btn { min-height: 44px; }
+  .minor svg.i { width: 17px; height: 17px; }
+  #pickMore { margin-top: 5px; gap: 2px; }
+  .drop { padding-top: 4px; padding-bottom: 0; }
+  .field { margin-top: 4px; }
+  .note.safe { display: flex; align-items: center; gap: 6px; color: var(--ok); }
+  .note.safe svg { width: 16px; height: 16px; }
+  .thumb { object-fit: cover; border-radius: 9px; width: 36px; height: 36px; }
+  #queue { max-height: 192px; overflow: auto; }
+  #queue li { min-height: 38px; padding: 5px 0; font-size: 12px; color: var(--text-2); }
+  #queue .nm { flex: 1; min-width: 0; font-size: 13px; }
+  #queue .bad { overflow-wrap: anywhere; max-width: 65%; }
+  #queue .good { color: var(--ok); }
+  #queue .bad { color: var(--err); }
+  .prog .foot { flex-wrap: wrap; }
+  dialog { background: var(--surface); color: var(--text); width: min(430px, 94vw); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  dialog::backdrop { background: rgba(0, 0, 0, .4); }
+  dialog h2 { margin: 0 0 10px; font-size: 17px; }
+  dialog .close { float: right; }
+  dialog input, textarea { width: 100%; margin: 10px 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface-2); color: inherit; font: inherit; }
+  dialog canvas { width: min(196px, 100%); display: block; margin: auto; image-rendering: pixelated; }
+  dialog .note { margin: 8px 0; }
+  .actionbar { flex-wrap: wrap; }
+  .actionbar .btn { flex: 1; min-height: 44px; }
+  .actionbar .btn + .btn { margin: 0; }
+  .meta a { flex: none; }
+  @media (max-width: 480px) {
+    .card { padding: 14px; }
+    .field input, .sheet input, textarea { font-size: 16px; }
+    .brand div { display: none; }
+    .drop p { max-width: 32ch; margin-inline: auto; }
+    .icon-btn { width: 40px; }
+    .meta { font-size: 12px; flex-wrap: wrap; gap: 4px; }
+    .actionbar .btn { padding: 8px; }
+    .actionbar .grow { display: none; }
+    #pickMore .btn { padding-inline: 7px; }
+  }
+
   /* toast */
   #toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px); opacity: 0; background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 10px; font-size: 13.5px; font-weight: 500; box-shadow: var(--shadow); transition: opacity .2s var(--ease), transform .25s var(--ease); pointer-events: none; max-width: 90vw; text-align: center; }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -238,6 +283,8 @@
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4.5h-4.5"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h2v2h-2zM21 14v3m-7 4h3m4 0h-1"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
   <symbol id="i-inbox" viewBox="0 0 64 64"><path d="M10 34v14a4 4 0 0 0 4 4h36a4 4 0 0 0 4-4V34"/><path d="M10 34l6-16h32l6 16"/><path d="M10 34h14l3 5h10l3-5h14"/><path d="M32 8v14M26 16l6 6 6-6"/></symbol>
 </svg>
 
@@ -246,6 +293,7 @@
     <img class="logo" src="icon.svg" alt="Yolla">
     <div class="brand"><h1>Yolla</h1><div data-i18n="tagline"></div></div>
     <div class="tools">
+      <button class="icon-btn" id="connect" aria-label="QR"><svg class="i"><use href="#i-qr"/></svg></button>
       <div class="lang"><button data-lang="en">EN</button><button data-lang="tr">TR</button></div>
       <button class="icon-btn" id="themeBtn" aria-label="Theme"><svg class="i"><use id="themeIcon" href="#i-moon"/></svg></button>
     </div>
@@ -266,7 +314,7 @@
 
   <!-- ============================================================ SEND -->
   <section class="panel" id="panelSend">
-    <div class="meta"><span><span data-i18n="inFolder"></span> <b id="stats" class="num">…</b></span><a href="#" id="changeToken" class="hidden" data-i18n="changeToken"></a></div>
+    <div class="meta"><span><span id="statsLabel" data-i18n="inFolder"></span> <b id="stats" class="num">…</b><span id="disk"></span></span><a href="#" id="changeToken" class="hidden" data-i18n="changeToken"></a></div>
 
     <div class="card prog hidden" id="progressCard" aria-live="polite">
       <div class="head"><b id="pTitle"></b><span class="pct num" id="pPct">0%</span></div>
@@ -275,9 +323,11 @@
       <div class="row num"><span id="pSpeed"></span><span id="pEta"></span></div>
       <div class="chips"><span class="chip ok" id="pDone"></span><span class="chip warn hidden" id="pSkip"></span><span class="chip err hidden" id="pFail"></span></div>
       <div id="current"></div>
+      <ul class="list num" id="queue"></ul>
       <div id="failList"></div>
       <div class="note tip hidden" id="vidNote" style="display:block"></div>
       <div class="foot">
+        <button class="btn outline sm" id="pause" data-i18n="pause"></button>
         <button class="btn outline sm" id="cancel" data-i18n="cancel"></button>
         <button class="btn primary sm hidden" id="retry" data-i18n="retry"></button>
       </div>
@@ -291,12 +341,18 @@
         <div class="actions">
           <input type="file" id="pickMedia" multiple accept="image/*,video/*" class="hidden" aria-hidden="true" tabindex="-1">
           <input type="file" id="pickAny" multiple class="hidden" aria-hidden="true" tabindex="-1">
-          <button class="btn primary" id="btnMedia"><svg class="i"><use href="#i-photo"/></svg><span data-i18n="pickMedia"></span></button>
-          <button class="btn outline" id="btnAny"><svg class="i"><use href="#i-any"/></svg><span data-i18n="pickAny"></span></button>
+          <input type="file" id="pickFolder" multiple webkitdirectory class="hidden" tabindex="-1">
+          <button class="btn primary" id="btnAny"><svg class="i"><use href="#i-any"/></svg><span data-i18n="pickAny"></span></button>
+          <button class="btn outline" id="btnMedia"><svg class="i"><use href="#i-photo"/></svg><span data-i18n="pickMedia"></span></button>
+          <div class="minor" id="pickMore">
+            <button class="btn quiet sm" id="btnFolder"><svg class="i"><use href="#i-folder"/></svg><span data-i18n="pickFolder"></span></button>
+            <button class="btn quiet sm hidden" id="btnText"><svg class="i"><use href="#i-text"/></svg><span data-i18n="text"></span></button>
+          </div>
         </div>
       </div>
       <div class="field"><label for="album" data-i18n="album"></label><input type="text" id="album" data-i18n-ph="albumPh" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
       <div class="note tip" data-i18n="iosNote"></div>
+      <div class="note safe"><svg class="i"><use href="#i-check"/></svg><span data-i18n="integrity"></span></div>
       <div class="note" data-i18n="keepOpen"></div>
     </div>
 
@@ -311,6 +367,7 @@
     <div class="card">
       <div class="crumbs" id="crumbs"></div>
       <div class="toolbar">
+        <label class="note" style="margin:0"><input type="checkbox" id="thumbs"> <span data-i18n="thumbs"></span></label>
         <button class="btn quiet sm" id="obSelectAll" data-i18n="selectAll"></button>
         <span class="grow"></span>
         <span id="obCount" class="num" style="font-size:13px;color:var(--text-3)"></span>
@@ -331,10 +388,36 @@
     </div>
   </section>
 
+  <dialog id="connection">
+    <form method="dialog"><button class="icon-btn close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></form>
+    <h2 data-i18n="connect"></h2>
+    <canvas id="qr" aria-label="QR"></canvas>
+    <p class="note" id="qrHint"></p>
+    <input type="url" readonly id="address" aria-label="URL">
+    <div class="minor">
+      <button class="btn outline sm" id="copyAddress" data-i18n="copyLink"></button>
+      <button class="btn primary sm" id="invite" data-i18n="invite"></button>
+      <button class="btn quiet sm" id="revoke" data-i18n="revoke"></button>
+    </div>
+    <p id="linkNotice" class="note" role="status"></p>
+  </dialog>
+  <dialog id="textDialog">
+    <form method="dialog"><button class="icon-btn close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></form>
+    <h2 data-i18n="text"></h2>
+    <p class="note" data-i18n="textHint"></p>
+    <textarea id="shared" rows="5" maxlength="16384" aria-label="Text"></textarea>
+    <div class="minor">
+      <button class="btn primary sm" id="sendText" data-i18n="send"></button>
+      <button class="btn outline sm" id="copyText" data-i18n="copy"></button>
+      <button class="btn quiet sm" id="clearText" data-i18n="clearText"></button>
+    </div>
+    <p id="textNotice" class="note" role="status"></p>
+  </dialog>
   <footer>Yolla <span id="ver"></span> · <a href="https://github.com/TekyaygilFethi/yolla" target="_blank" rel="noopener">GitHub</a></footer>
 </main>
 <div id="toast" role="status"></div>
 
+<script src="qr.js"></script>
 <script>
 // ------------------------------------------------------------------ i18n
 const I18N = {
@@ -342,15 +425,26 @@ const I18N = {
     tagline: 'Phone ↔ computer', send: 'Send', receive: 'Receive', inFolder: 'Folder:', files: 'files',
     tokenTitle: 'Access token', tokenHint: 'The token set on the computer (UPLOAD_TOKEN). Save it empty to forget it on this device.', save: 'Save',
     changeToken: 'change token',
-    dropTitle: 'Send to your computer', dropHint: 'Pick from your library, or drop files here on desktop.',
-    pickMedia: 'Photos & Videos', pickAny: 'Any file', album: 'Subfolder', albumPh: 'optional, e.g. Holiday2026',
-    iosNote: 'iOS: videos picked from Photos are re-compressed by Safari. For full-quality originals use "Any file" and pick from the Files app.',
+    dropTitle: 'Send to your computer', dropHint: 'Choose files or drop them here.',
+    pickMedia: 'Choose from gallery', pickAny: 'Choose original files', album: 'Subfolder', albumPh: 'optional, e.g. Holiday2026',
+    iosNote: 'For originals on iPhone, use Export Unmodified Originals in Photos, then choose the exported files from Files.',
+    integrity: 'Yolla preserves the selected bytes and checks SHA-256.',
+    pickFolder: 'Folder', text: 'Text or link', thumbs: 'Thumbnails', free: 'available', pause: 'Pause', paused: 'Paused', resume: 'Resume',
+    hashing: 'Checking', verifying: 'Verifying', verified: 'Verified', pending: 'Queued', mismatch: 'Integrity check failed', diskFull: 'Not enough disk space',
+    tooLarge: 'File too large', badPath: 'Invalid folder or file', guest: 'Guest upload only', expired: 'Invalid or expired invitation',
+    connect: 'Connect a device', invite: 'Invite for 1 hour', revoke: 'Revoke invitation', revoked: 'Invitation revoked', copyLink: 'Copy link',
+    localOnly: 'This address only works on this computer. Open Yolla at a reachable network address or set YOLLA_PUBLIC_URL.',
+    publicLink: 'Scan to open Yolla. The QR code contains no password.',
+    inviteHint: 'A new invite replaces the last one. Guests can only upload. Access rules still apply.',
+    until: 'Upload only until', copy: 'Copy', copied: 'Copied', manualCopy: 'Select and copy manually', clearText: 'Clear',
+    textHint: 'Devices with the password share the latest text. It disappears on server restart. Limit 16 KiB.',
+    sent: 'Sent', cleared: 'Cleared', textLimit: 'Text exceeds 16 KiB',
     keepOpen: 'Keep this page open until the upload finishes.',
     uploading: 'Uploading', doneOk: 'Done', doneErr: 'Finished with errors', cancelled: 'Cancelled',
     uploaded: 'uploaded', skipped: 'already there', failed: 'failed', retry: 'Retry failed', cancel: 'Cancel',
     recent: 'Recent uploads', left: 'left', resumed: 'resuming', noServer: "Can't reach the server", needToken: 'token required', wrongToken: 'wrong token',
     failedList: 'Failed: ', empty: 'Nothing yet.',
-    vidNote: 'These videos were re-compressed by iOS before upload. For the untouched originals, save them to Files first and use Any file.',
+    vidNote: 'iOS may have converted these videos before upload. For originals, export unmodified files first.',
     outboxMeta: 'Files your computer put in the Outbox', refresh: 'refresh', selectAll: 'Select all', clearSel: 'Clear',
     emptyTitle: 'Outbox is empty', emptyText: 'On the computer, put files into the {path} folder and they appear here.',
     download: 'Download', preview: 'Open', saveTo: 'Save to Photos', shareBtn: 'Share',
@@ -361,15 +455,26 @@ const I18N = {
     tagline: 'Telefon ↔ bilgisayar', send: 'Gönder', receive: 'Al', inFolder: 'Klasör:', files: 'dosya',
     tokenTitle: 'Erişim şifresi', tokenHint: 'Bilgisayarda ayarlanan şifre (UPLOAD_TOKEN). Boş kaydedersen bu cihazdan silinir.', save: 'Kaydet',
     changeToken: 'şifreyi değiştir',
-    dropTitle: 'Bilgisayarına gönder', dropHint: 'Galeriden seç ya da masaüstünde dosyaları buraya bırak.',
-    pickMedia: 'Fotoğraf & Video', pickAny: 'Herhangi bir dosya', album: 'Alt klasör', albumPh: 'isteğe bağlı, örn. Tatil2026',
-    iosNote: 'iOS: Fotoğraflar’dan seçilen videoları Safari yeniden sıkıştırır. Orijinal kalite için "Herhangi bir dosya" ile Dosyalar’dan seç.',
+    dropTitle: 'Bilgisayarına gönder', dropHint: 'Dosyaları seç veya buraya bırak.',
+    pickMedia: 'Galeriden seç', pickAny: 'Orijinal dosyaları seç', album: 'Alt klasör', albumPh: 'isteğe bağlı, örn. Tatil2026',
+    iosNote: 'iPhone’da Fotoğraflar → Değiştirilmemiş Özgünleri Dışa Aktar yolunu izle. Ardından Dosyalar’dan seç.',
+    integrity: 'Yolla dosyayı dönüştürmez, SHA-256 ile doğrular.',
+    pickFolder: 'Klasör', text: 'Metin veya bağlantı', thumbs: 'Önizlemeler', free: 'kullanılabilir', pause: 'Duraklat', paused: 'Duraklatıldı', resume: 'Devam et',
+    hashing: 'Okunuyor', verifying: 'Doğrulanıyor', verified: 'Doğrulandı', pending: 'Sırada', mismatch: 'Dosya doğrulanamadı', diskFull: 'Diskte yeterli yer yok',
+    tooLarge: 'Dosya çok büyük', badPath: 'Geçersiz klasör veya dosya', guest: 'Misafir olarak dosya gönder', expired: 'Davet geçersiz veya süresi dolmuş',
+    connect: 'Cihaz bağla', invite: '1 saatlik davet oluştur', revoke: 'Daveti iptal et', revoked: 'Davet iptal edildi', copyLink: 'Bağlantıyı kopyala',
+    localOnly: 'Bu adres yalnızca bu bilgisayarda çalışır. Yolla’yı ağ adresinden aç veya YOLLA_PUBLIC_URL ayarını kullan.',
+    publicLink: 'Yolla’yı açmak için okut. QR kodu şifre içermez.',
+    inviteHint: 'Yeni davet öncekini iptal eder. Misafirler sadece dosya gönderebilir. Erişim kuralları geçerlidir.',
+    until: 'Yalnızca yükleme, son saat', copy: 'Kopyala', copied: 'Kopyalandı', manualCopy: 'Seçili metni elle kopyala', clearText: 'Temizle',
+    textHint: 'Şifreyi bilen cihazlar son metni görür. Sunucu yeniden başladığında silinir. Sınır 16 KiB.',
+    sent: 'Gönderildi', cleared: 'Temizlendi', textLimit: 'Metin 16 KiB sınırını aşıyor',
     keepOpen: 'Yükleme bitene kadar bu sayfayı kapatma.',
     uploading: 'Yükleniyor', doneOk: 'Tamamlandı', doneErr: 'Hatalarla bitti', cancelled: 'İptal edildi',
     uploaded: 'yüklendi', skipped: 'zaten vardı', failed: 'hata', retry: 'Hatalıları tekrar dene', cancel: 'İptal',
     recent: 'Son yüklenenler', left: 'kaldı', resumed: 'devam', noServer: 'Sunucuya ulaşılamıyor', needToken: 'şifre gerekli', wrongToken: 'şifre yanlış',
     failedList: 'Hatalı: ', empty: 'Henüz yok.',
-    vidNote: 'Bu videoları iOS yüklemeden önce yeniden sıkıştırdı. Orijinalleri için önce Dosyalar’a kaydet, sonra Herhangi bir dosya ile seç.',
+    vidNote: 'iOS videoları yüklemeden önce dönüştürmüş olabilir. Orijinalleri için önce değiştirilmemiş özgünleri dışa aktar.',
     outboxMeta: 'Bilgisayarın Giden Kutusu’na koyduğu dosyalar', refresh: 'yenile', selectAll: 'Tümünü seç', clearSel: 'Temizle',
     emptyTitle: 'Giden kutusu boş', emptyText: 'Bilgisayarda dosyaları {path} klasörüne koy, burada görünsün.',
     download: 'İndir', preview: 'Aç', saveTo: 'Fotoğraflara Kaydet', shareBtn: 'Paylaş',
@@ -385,6 +490,9 @@ function applyLang() {
   document.querySelectorAll('[data-i18n-ph]').forEach(e => e.placeholder = t(e.dataset.i18nPh));
   document.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
   $('#btnShare span').textContent = isIOS ? t('saveTo') : t('shareBtn');
+  if (guest) $('#stats').textContent = t('guest');
+  $('#connect').title = t('connect');
+  if (st.running) $('#pause').textContent = t(st.paused ? 'resume' : 'pause');
   render(); renderRecent(lastRecent); renderOutbox();
 }
 document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { lang = b.dataset.lang; localStorage.setItem('yolla_lang', lang); applyLang(); });
@@ -406,7 +514,9 @@ applyTheme();
 // ------------------------------------------------------------------ state & helpers
 const PARALLEL = 3, MAX_FAILS = 5;
 const CFG = { chunk: 32 * 1024 * 1024, tokenRequired: false, outbox: false, outboxPath: 'Outbox' };
-let token = localStorage.getItem('yolla_token') || '';
+const inviteKey = new URLSearchParams(location.hash.slice(1)).get('invite');
+const guest = inviteKey !== null;
+let token = guest ? '' : localStorage.getItem('yolla_token') || '';
 const st = { files: [], done: 0, skipped: 0, failed: [], total: 0, prog: new Map(), running: false, samples: [], source: '' };
 const active = new Set();
 let wakeLock = null, lastRecent = [], raf = 0, toastTimer = 0;
@@ -416,7 +526,7 @@ const canShareFiles = !!(navigator.canShare && navigator.canShare({ files: [new 
 
 const album = () => $('#album').value.trim();
 const fmt = b => b < 1e6 ? (b / 1e3).toFixed(0) + ' KB' : b < 1e9 ? (b / 1e6).toFixed(1) + ' MB' : (b / 1e9).toFixed(2) + ' GB';
-const hdrs = () => ({ 'ngrok-skip-browser-warning': '1', ...(token ? { 'X-Upload-Token': token } : {}) });
+const hdrs = () => ({ 'ngrok-skip-browser-warning': '1', ...(guest ? { 'X-Yolla-Invite': inviteKey } : token ? { 'X-Upload-Token': token } : {}) });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 class AuthError extends Error {} class CancelError extends Error {}
@@ -436,30 +546,52 @@ function cyrb53(str, seed = 0) {
 const kind = n => /\.(jpe?g|png|gif|heic|heif|webp|bmp|tiff?|dng|avif)$/i.test(n) ? 'img' : /\.(mp4|mov|m4v|webm|mkv|avi|hevc|3gp)$/i.test(n) ? 'vid' : /\.(pdf|txt|md|json|csv)$/i.test(n) ? 'doc' : 'file';
 
 // ------------------------------------------------------------------ api
-async function api(path) {
-  const r = await fetch(path, { headers: hdrs(), cache: 'no-store' });
-  if (r.status === 401 || r.status === 429) throw new AuthError();
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+function httpError(code) {
+  const key = { 400: 'badPath', 413: 'tooLarge', 422: 'mismatch', 507: 'diskFull' }[code];
+  return Object.assign(new Error(key ? t(key) : 'HTTP ' + code), { fatal: !!key });
+}
+async function api(path, hash) {
+  const headers = hdrs();
+  if (hash) headers['X-File-SHA256'] = hash;
+  const r = await fetch(path, { headers, cache: 'no-store' });
+  if (r.status === 401 || r.status === 429 || r.redirected) throw new AuthError();
+  if (!r.ok) throw httpError(r.status);
   return r.json();
 }
 async function loadConfig() {
   try {
     const j = await api('api/config');
     CFG.chunk = j.chunkBytes || CFG.chunk; CFG.tokenRequired = !!j.tokenRequired; CFG.outbox = !!j.outbox; CFG.outboxPath = j.outboxPath || 'Outbox';
+    CFG.publicUrl = j.publicUrl;
+    CFG.maxBytes = j.maxBytes;
     $('#ver').textContent = 'v' + j.version;
+    if (guest) {
+      CFG.outbox = false;
+      $('#stats').textContent = t('guest');
+      for (const el of [$('#statsLabel'), $('#connect'), $('#tabs'), $('#album').parentNode, $('#recentBox').parentNode]) el.classList.add('hidden');
+      return;
+    }
     $('#changeToken').classList.toggle('hidden', !CFG.tokenRequired);
     $('#tabs').classList.toggle('single', !CFG.outbox); $('#tabReceive').classList.toggle('hidden', !CFG.outbox);
     if (CFG.tokenRequired && !token) showToken(t('needToken'));
   } catch { $('#stats').textContent = t('noServer'); }
 }
 async function loadStats() {
+  if (guest) return;
   try {
     const j = await api('api/stats?album=' + encodeURIComponent(album()));
     $('#stats').textContent = `${j.count} ${t('files')} · ${fmt(j.bytes)}`;
+    $('#disk').textContent = j.freeBytes == null ? '' : ' · ' + fmt(Math.max(0, j.freeBytes - j.reserve)) + ' ' + t('free');
+    $('#btnText').classList.toggle('hidden', !CFG.tokenRequired || !token);
     $('#tokenCard').classList.add('hidden');
     loadRecent();
   } catch (e) {
-    if (e instanceof AuthError) showToken(token ? t('wrongToken') : t('needToken'));
+    if (e instanceof AuthError) {
+      $('#btnText').classList.add('hidden');
+      $('#disk').textContent = ''; lastRecent = []; renderRecent([]);
+      ob.items = []; ob.sel.clear(); ob.cache.clear(); renderOutbox();
+      showToken(token ? t('wrongToken') : t('needToken'));
+    }
     else $('#stats').textContent = t('noServer');
   }
 }
@@ -472,26 +604,44 @@ function renderRecent(items) {
     ul.insertAdjacentHTML('beforeend', `<li><span class="ic ${k === 'doc' ? 'file' : k}"><svg class="i"><use href="#${k === 'img' ? 'i-photo' : k === 'vid' ? 'i-video' : 'i-file'}"/></svg></span><span class="tx"><div class="nm">${esc(f.name)}</div><div class="sub num">${fmt(f.bytes)} · ${new Date(f.modified).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })}</div></span></li>`);
   }
 }
-function showToken(msg) { $('#stats').textContent = msg || t('needToken'); $('#tokenCard').classList.remove('hidden'); $('#tokenCard').classList.add('enter'); }
+function showToken(msg) { if (guest) { $('#stats').textContent = t('expired'); toast(t('expired')); return; } $('#stats').textContent = msg || t('needToken'); $('#tokenCard').classList.remove('hidden'); $('#tokenCard').classList.add('enter'); }
 
 // ------------------------------------------------------------------ tabs
 function switchTab(which) {
+  if (which === 'receive' && !CFG.outbox) return;
   $('#tabs').dataset.tab = which;
   $('#tabSend').classList.toggle('on', which === 'send'); $('#tabReceive').classList.toggle('on', which === 'receive');
   $('#panelSend').classList.toggle('hidden', which !== 'send'); $('#panelReceive').classList.toggle('hidden', which !== 'receive');
   const p = which === 'send' ? $('#panelSend') : $('#panelReceive'); p.style.animation = 'none'; void p.offsetWidth; p.style.animation = '';
   if (which === 'receive') loadOutbox(ob.path);
-  localStorage.setItem('yolla_tab', which);
+  if (!guest) localStorage.setItem('yolla_tab', which);
 }
 $('#tabSend').onclick = () => switchTab('send'); $('#tabReceive').onclick = () => switchTab('receive');
 
 // ------------------------------------------------------------------ upload (Send)
-function putChunk(file, id, offset, end, onProgress) {
+function hashFile(file) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker('sha256.js');
+    const close = () => { worker.terminate(); active.delete(job); };
+    const job = { abort() { close(); reject(new CancelError()); } };
+    active.add(job);
+    worker.onerror = () => { close(); reject(new Error(t('mismatch'))); };
+    worker.onmessage = ({ data }) => {
+      if (data.bytes != null) { fileStatus(file, t('hashing') + ' ' + Math.floor(100 * data.bytes / file.size) + '%'); return; }
+      close();
+      if (data.hash) resolve(data.hash); else reject(new Error(t('mismatch')));
+    };
+    worker.postMessage(file);
+  });
+}
+function putChunk(file, query, hash, offset, end, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    const q = new URLSearchParams({ name: file.name, size: file.size, offset, id, mtime: file.lastModified || 0, album: album() });
+    const q = new URLSearchParams(query);
+    q.set('offset', offset);
     xhr.open('PUT', 'api/upload?' + q);
     for (const [k, v] of Object.entries(hdrs())) xhr.setRequestHeader(k, v);
+    xhr.setRequestHeader('X-File-SHA256', hash);
     xhr.timeout = 0;
     xhr.upload.onprogress = e => onProgress(e.loaded);
     const finish = () => active.delete(xhr);
@@ -499,9 +649,8 @@ function putChunk(file, id, offset, end, onProgress) {
       finish(); let j = null; try { j = JSON.parse(xhr.responseText); } catch {}
       if (xhr.status === 401 || xhr.status === 429) reject(new AuthError());
       else if (xhr.status === 409) resolve({ conflict: true, received: j?.received ?? 0 });
-      else if (xhr.status === 413) reject(Object.assign(new Error(j?.error || 'too large'), { fatal: true }));
-      else if (xhr.status >= 200 && xhr.status < 300) resolve(j || {});
-      else reject(new Error('HTTP ' + xhr.status));
+      else if (xhr.status >= 200 && xhr.status < 300 && Number.isSafeInteger(j?.received)) resolve(j);
+      else reject(httpError(xhr.status));
     };
     xhr.onerror = () => { finish(); reject(new Error('network')); };
     xhr.onabort = () => { finish(); reject(new CancelError()); };
@@ -509,52 +658,109 @@ function putChunk(file, id, offset, end, onProgress) {
     xhr.send(end > offset ? file.slice(offset, end) : new Blob([]));
   });
 }
+const hashes = new WeakMap();
+function fileStatus(file, text, cls = '') {
+  const label = st.labels.get(file);
+  if (label) { label.textContent = text; label.className = cls; }
+}
 async function processOne(file) {
-  const id = cyrb53(`${file.name}|${file.size}|${file.lastModified}|${album()}`);
-  let offset = null, fails = 0;
+  const folder = (file.webkitRelativePath || '').split('/').slice(0, -1).join('/');
+  const id = cyrb53([file.name, file.size, file.lastModified, st.album, folder].join('|'));
+  const q = new URLSearchParams({ name: file.name, size: file.size, mtime: file.lastModified || 0, album: st.album, folder, id });
+  let offset = null, fails = 0, hash = hashes.get(file);
   while (true) {
-    if (!st.running) { st.failed.push(file); return; }
+    if (st.paused) await st.paused;
+    if (!st.running) { st.failed.push(file); fileStatus(file, t('cancelled')); return; }
     try {
+      if (CFG.maxBytes && file.size > CFG.maxBytes) throw httpError(413);
+      if (!hash) {
+        fileStatus(file, t('hashing'));
+        hash = await hashFile(file);
+        hashes.set(file, hash);
+        continue;
+      }
       if (offset === null) {
-        const q = new URLSearchParams({ name: file.name, size: file.size, mtime: file.lastModified || 0, album: album(), id });
-        const ex = await api('api/exists?' + q);
-        if (ex.exists) { st.skipped++; setProg(file, file.size); return; }
+        const ex = await api('api/exists?' + q, hash);
+        if (ex.exists && ex.sha256 === hash) {
+          st.skipped++; setProg(file, file.size); fileStatus(file, t('skipped'), 'good'); return;
+        }
         offset = ex.partial || 0;
-        $('#current').textContent = file.name + (offset ? ` · ${t('resumed')} ${fmt(offset)}` : '');
+        if (offset > file.size) throw httpError(422);
+        $('#current').textContent = file.name + (offset ? ' · ' + t('resumed') + ' ' + fmt(offset) : '');
+        continue;
       }
       const end = Math.min(offset + CFG.chunk, file.size), base = offset;
-      const r = await putChunk(file, id, offset, end, loaded => setProg(file, base + loaded));
-      if (r.conflict) { offset = r.received; setProg(file, offset); continue; }
+      const r = await putChunk(file, q, hash, offset, end, loaded => {
+        setProg(file, base + loaded);
+        fileStatus(file, base + loaded === file.size ? t('verifying') : Math.floor(100 * (base + loaded) / file.size) + '%');
+      });
+      if (r.conflict) { offset = null; if (++fails >= MAX_FAILS) throw httpError(409); continue; }
       offset = r.received; setProg(file, offset); fails = 0;
-      if (r.done) { st.done++; setProg(file, file.size); return; }
+      if (r.done) {
+        if (r.sha256 !== hash || offset !== file.size) throw httpError(422);
+        st.done++; fileStatus(file, t('verified'), 'good'); return;
+      }
     } catch (e) {
-      if (e instanceof AuthError) { st.running = false; st.failed.push(file); showToken(t('wrongToken')); return; }
-      if (e instanceof CancelError || !st.running) { st.failed.push(file); return; }
-      if (e.fatal || ++fails >= MAX_FAILS) { st.failed.push(file); setProg(file, 0); if (e.fatal) toast(e.message); return; }
-      $('#current').textContent = `${file.name} — ${e.message} (${fails})`;
+      if (e instanceof AuthError) { stopBatch(); showToken(t('wrongToken')); }
+      if (e instanceof CancelError || !st.running || e.fatal || ++fails >= MAX_FAILS) {
+        st.failed.push(file); setProg(file, 0);
+        fileStatus(file, e instanceof AuthError ? t(guest ? 'expired' : 'wrongToken') : !st.running ? t('cancelled') : e.message, 'bad');
+        return;
+      }
+      $('#current').textContent = file.name + ' — ' + e.message + ' (' + fails + ')';
       await sleep(Math.min(15000, 1000 * 2 ** (fails - 1)));
       offset = null;
     }
   }
 }
+function resumeBatch() {
+  if (!st.paused) return;
+  st.paused = null; st.resume(); st.samples = [];
+  $('#pTitle').textContent = t('uploading'); $('#pause').textContent = t('pause');
+}
+function stopBatch() {
+  st.running = false;
+  resumeBatch();
+  for (const x of active) x.abort();
+}
+$('#pause').onclick = () => {
+  if (st.paused) { resumeBatch(); return; }
+  // Finish an in-flight write before waiting. Keep the confirmed offset for resume.
+  st.paused = new Promise(resolve => { st.resume = resolve; });
+  $('#pTitle').textContent = t('paused'); $('#pause').textContent = t('resume');
+  render();
+};
 async function run(files, source = 'any') {
   files = files.filter(f => f && f.size >= 0);
   if (!files.length || st.running) return;
+  if (!guest && CFG.tokenRequired && !token) { showToken(t('needToken')); $('#token').focus(); return; }
   switchTab('send');
   Object.assign(st, { files, done: 0, skipped: 0, failed: [], prog: new Map(), running: true, samples: [], source });
+  st.album = album();
+  st.labels = new Map(); $('#queue').replaceChildren();
+  for (const file of files) {
+    const li = document.createElement('li'), name = document.createElement('span'), label = document.createElement('span');
+    name.className = 'nm'; name.textContent = file.webkitRelativePath || file.name;
+    label.textContent = t('pending'); st.labels.set(file, label);
+    li.append(name, label); $('#queue').append(li);
+  }
+  $('#pause').classList.remove('hidden');
   $('#vidNote').classList.add('hidden');
   st.total = files.reduce((a, f) => a + f.size, 0);
   const card = $('#progressCard'); card.classList.remove('hidden', 'done', 'err'); card.classList.add('enter'); $('#progressCard .foot').classList.remove('hidden');
   $('#retry').classList.add('hidden'); $('#cancel').classList.remove('hidden'); $('#failList').textContent = ''; $('#pTitle').textContent = t('uploading');
-  $('#btnMedia').disabled = $('#btnAny').disabled = true;
+  $('#btnMedia').disabled = $('#btnAny').disabled = $('#btnFolder').disabled = $('#album').disabled = true;
+  $('#cancel').classList.remove('hidden');
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
   render();
   let i = 0;
   const worker = async () => { while (i < files.length && st.running) await processOne(files[i++]); };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
-  while (i < files.length) st.failed.push(files[i++]);
+  while (i < files.length) { fileStatus(files[i], t('cancelled')); st.failed.push(files[i++]); }
+  resumeBatch();
   const cancelled = !st.running; st.running = false;
-  $('#btnMedia').disabled = $('#btnAny').disabled = false; $('#cancel').classList.add('hidden');
+  $('#pause').classList.add('hidden');
+  $('#btnMedia').disabled = $('#btnAny').disabled = $('#btnFolder').disabled = $('#album').disabled = false; $('#cancel').classList.add('hidden');
   try { await wakeLock?.release(); } catch {}
   $('#pTitle').textContent = cancelled ? t('cancelled') : st.failed.length ? t('doneErr') : t('doneOk');
   $('#progressCard .foot').classList.toggle('hidden', !st.failed.length);
@@ -578,11 +784,11 @@ function render() {
   const now = performance.now(); st.samples.push([now, sent]);
   while (st.samples.length > 2 && now - st.samples[0][0] > 6000) st.samples.shift();
   const [t0, s0] = st.samples[0]; const dt = (now - t0) / 1000;
-  if (st.running && dt > 0.5) {
+  if (st.running && !st.paused && dt > 0.5) {
     const bps = (sent - s0) / dt;
     $('#pSpeed').textContent = (bps / 1e6).toFixed(1) + ' MB/s';
     $('#pEta').textContent = bps > 0 ? Math.max(0, Math.round((st.total - sent) / bps)) + ' s ' + t('left') : '';
-  } else if (!st.running) { $('#pSpeed').textContent = ''; $('#pEta').textContent = ''; }
+  } else if (!st.running || st.paused) { $('#pSpeed').textContent = ''; $('#pEta').textContent = ''; }
 }
 
 // ------------------------------------------------------------------ Outbox (Receive)
@@ -591,6 +797,7 @@ async function loadOutbox(path) {
   if (!CFG.outbox) return;
   try {
     const j = await api('api/outbox?path=' + encodeURIComponent(path || ''));
+    ob.cache.clear();
     ob.path = j.path || ''; ob.items = j.items || []; ob.sel.clear(); localStorage.setItem('yolla_obpath', ob.path);
     renderOutbox();
   } catch (e) {
@@ -621,6 +828,16 @@ function renderOutbox() {
     li.innerHTML = it.dir
       ? `<span class="ic dir"><svg class="i"><use href="#${icon}"/></svg></span><span class="tx"><div class="nm">${esc(it.name)}</div><div class="sub">${t('folder')}</div></span><svg class="i chev"><use href="#i-chev"/></svg>`
       : `<span class="cb"><svg class="i" style="width:15px;height:15px;stroke-width:2.6"><use href="#i-check"/></svg></span><span class="ic ${cls}"><svg class="i"><use href="#${icon}"/></svg></span><span class="tx"><div class="nm">${esc(it.name)}</div><div class="sub num">${fmt(it.bytes)} · ${new Date(it.modified).toLocaleDateString(lang, { dateStyle: 'medium' })}</div></span>`;
+    if ($('#thumbs').checked && k === 'img' && it.bytes <= 4 * 1024 * 1024 && /\.(jpe?g|png|webp|avif)$/i.test(it.name)) {
+      const img = new Image();
+      img.alt = ''; img.loading = 'lazy'; img.className = 'thumb';
+      img.onerror = () => img.remove();
+      img.src = 'api/outbox/file?path=' + encodeURIComponent(rel(it.name));
+      li.querySelector('.ic').replaceWith(img);
+    }
+    li.tabIndex = 0; li.setAttribute('role', 'button');
+    if (!it.dir) li.setAttribute('aria-pressed', String(ob.sel.has(it.name)));
+    li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); li.click(); ul.children[ob.items.indexOf(it)]?.focus(); } };
     li.onclick = () => { if (it.dir) loadOutbox(ob.path ? ob.path + '/' + it.name : it.name); else { ob.sel.has(it.name) ? ob.sel.delete(it.name) : ob.sel.add(it.name); renderOutbox(); } };
     ul.append(li);
   }
@@ -672,13 +889,83 @@ $('#btnShare').onclick = async () => {
   }
 };
 
+// ------------------------------------------------------------------ connect & text
+$('#thumbs').onchange = renderOutbox;
+function linkBase() {
+  try {
+    const u = new URL(CFG.publicUrl || './', location.href);
+    if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password || ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)) return '';
+    return u.origin + u.pathname.replace(/\/?$/, '/');
+  } catch { return ''; }
+}
+function showAddress(value, hint) {
+  $('#address').value = value;
+  $('#address').classList.toggle('hidden', !value);
+  $('#copyAddress').classList.toggle('hidden', !value);
+  $('#qr').classList.toggle('hidden', !value || !drawQR($('#qr'), value));
+  $('#qrHint').textContent = hint;
+  $('#linkNotice').textContent = '';
+}
+async function copyField(field, notice) {
+  try { await navigator.clipboard.writeText(field.value); notice.textContent = t('copied'); }
+  catch { field.focus(); field.select(); notice.textContent = t('manualCopy'); }
+}
+$('#copyAddress').onclick = () => copyField($('#address'), $('#linkNotice'));
+$('#connect').onclick = () => {
+  const base = linkBase(), owner = CFG.tokenRequired && token;
+  showAddress(base, base ? t('publicLink') : t('localOnly'));
+  $('#invite').classList.toggle('hidden', !owner || !base);
+  $('#revoke').classList.toggle('hidden', !owner);
+  if (owner && base) $('#linkNotice').textContent = t('inviteHint');
+  $('#connection').showModal();
+};
+async function changeInvite(method) {
+  $('#invite').disabled = $('#revoke').disabled = true;
+  try {
+    const r = await fetch('api/invite', { method, headers: hdrs(), redirect: 'error' });
+    if (!r.ok) throw httpError(r.status);
+    if (method === 'POST') {
+      const j = await r.json();
+      showAddress(linkBase() + '#invite=' + j.key, t('until') + ' ' + new Date(j.expires).toLocaleTimeString(lang));
+      $('#linkNotice').textContent = t('inviteHint');
+    } else {
+      showAddress(linkBase(), t('revoked'));
+    }
+  } catch (e) { $('#linkNotice').textContent = e.message; }
+  finally { $('#invite').disabled = $('#revoke').disabled = false; }
+}
+$('#invite').onclick = () => changeInvite('POST');
+$('#revoke').onclick = () => changeInvite('DELETE');
+$('#btnText').onclick = async () => {
+  try {
+    const j = await api('api/text');
+    $('#shared').value = j.text; $('#textNotice').textContent = '';
+    $('#textDialog').showModal(); $('#shared').focus();
+  } catch { toast(t('noServer')); }
+};
+async function shareText(text) {
+  const notice = $('#textNotice');
+  if (new Blob([text]).size > 16384) { notice.textContent = t('textLimit'); return; }
+  try {
+    const r = await fetch('api/text', { method: 'PUT', headers: hdrs(), body: text, redirect: 'error' });
+    if (!r.ok) throw httpError(r.status);
+    $('#shared').value = text; notice.textContent = t(text ? 'sent' : 'cleared');
+  } catch (e) { notice.textContent = e.message; }
+}
+$('#sendText').onclick = () => shareText($('#shared').value);
+$('#clearText').onclick = () => shareText('');
+$('#copyText').onclick = () => copyField($('#shared'), $('#textNotice'));
+
 // ------------------------------------------------------------------ wiring
+$('#btnFolder').classList.toggle('hidden', !('webkitdirectory' in $('#pickFolder')));
+$('#btnFolder').onclick = () => $('#pickFolder').click();
+$('#pickFolder').onchange = e => { const files = [...e.target.files]; e.target.value = ''; run(files, 'folder'); };
 $('#btnMedia').onclick = () => $('#pickMedia').click();
 $('#btnAny').onclick = () => $('#pickAny').click();
 $('#pickMedia').onchange = e => { const f = [...e.target.files]; e.target.value = ''; run(f, 'media'); };
 $('#pickAny').onchange = e => { const f = [...e.target.files]; e.target.value = ''; run(f, 'any'); };
 $('#retry').onclick = () => run(st.failed.slice(), st.source);
-$('#cancel').onclick = () => { st.running = false; for (const x of active) x.abort(); };
+$('#cancel').onclick = stopBatch;
 $('#saveToken').onclick = () => { token = $('#token').value.trim(); if (token) localStorage.setItem('yolla_token', token); else localStorage.removeItem('yolla_token'); $('#token').value = ''; setCookie(); loadStats(); if ($('#tabs').dataset.tab === 'receive') loadOutbox(ob.path); };
 $('#token').onkeydown = e => { if (e.key === 'Enter') $('#saveToken').click(); };
 $('#changeToken').onclick = e => { e.preventDefault(); const c = $('#tokenCard'); c.classList.toggle('hidden'); if (!c.classList.contains('hidden')) { $('#token').value = ''; $('#token').focus(); } };
@@ -689,13 +976,14 @@ document.addEventListener('dragenter', e => { e.preventDefault(); if (++dragDept
 document.addEventListener('dragleave', e => { e.preventDefault(); if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging'); run([...e.dataTransfer.files]); });
-document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) run(f); });
+document.addEventListener('paste', e => { if (document.querySelector('dialog[open]')) return; const f = [...(e.clipboardData?.files || [])]; if (f.length) run(f); });
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && st.running) { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {} } });
 window.addEventListener('beforeunload', e => { if (st.running) { e.preventDefault(); e.returnValue = ''; } });
 
 applyLang();
-setCookie();
-loadConfig().then(() => { loadStats(); const tab = localStorage.getItem('yolla_tab'); if (tab === 'receive' && CFG.outbox) switchTab('receive'); });
+if (!guest) setCookie();
+window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).get('invite') !== inviteKey) location.reload(); });
+loadConfig().then(() => { if (guest) return; loadStats(); const tab = localStorage.getItem('yolla_tab'); if (tab === 'receive' && CFG.outbox) switchTab('receive'); });
 </script>
 </body>
 </html>
