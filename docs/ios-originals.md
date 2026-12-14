@@ -1,34 +1,16 @@
 # iPhone: getting untouched originals
 
-## What Safari does to your files
+## Export an original photo or video
 
-- **Photos** picked from the *Photos* library arrive as **JPEG**, converted from HEIC, at full resolution. It's a re‑encode (technically lossy), but not something you'll see; EXIF date and orientation are kept. If your camera is set to *Most Compatible* the photo is already JPEG and passes through as‑is.
-- **Videos** picked from the *Photos* library are **re‑encoded by iOS** ("Compressing video…"): HEVC becomes H.264 at a lower bitrate. 4K/60 footage visibly loses detail, and in rare cases the audio track is dropped. This is iOS behaviour for every website; no page setting can switch it off.
-- **Anything picked from the Files app** is uploaded **byte for byte**.
+1. In **Photos**, select the items and tap **Share → Export Unmodified Originals**.
+2. Choose a destination in **Files**, for example **On My iPhone**.
+3. Open Yolla and tap **Choose original files**. Select the exported files.
+4. Wait for **Verified**. Yolla compares the browser and disk SHA-256 digests before marking the file complete.
 
-## Option 1 — Files app (a few videos)
+See [Apple’s export instructions](https://support.apple.com/en-us/111762). Unmodified originals can differ from the edited versions you see in Photos. Keep all exported companion files if you want to preserve them.
 
-1. In *Photos*, select the video → Share → **Save to Files** (e.g. *On My iPhone → Yolla*).
-2. In Yolla tap **Any file (originals)** → *Choose File* → pick it from Files.
+## What verification covers
 
-## Option 2 — a Shortcut (many videos, original HEIC photos, one tap)
+The media picker may convert a photo or video before the web page receives it. The browser can verify only the file it was given. It cannot detect or reverse an earlier conversion. Yolla does not recompress it, convert HEIC or remove embedded metadata. The filesystem date is separate and may vary by device.
 
-Build once in the *Shortcuts* app:
-
-1. **Select Photos** — turn on *Select Multiple*. (Add a *Videos* filter if you only want videos.)
-2. **Repeat with Each** (over *Photos*)
-3. inside the loop: **Get Name** of *Repeat Item*
-4. inside the loop: **Get Contents of URL**
-   - URL: `https://yolla.yourdomain.com/api/upload?name=[Name]&token=YOUR_TOKEN`
-     (insert the *Name* variable from step 3)
-   - Method: **PUT**
-   - Request Body: **File** → *Repeat Item*
-5. (optional, after the loop) **Show Notification** — "Done".
-
-Run it, pick the items, done. Files arrive exactly as stored on the phone: original HEIC/HEVC, original names, no compression.
-
-Notes:
-
-- This path sends each file in a single request. Through **Cloudflare** that means a 100 MB per‑file limit (free plans); for bigger videos use ngrok, your LAN address, or the web page (which chunks).
-- To set the file date correctly add **Get Details of Images → Date Taken**, format it as Unix milliseconds and append `&mtime=…` to the URL. Without it the file keeps its EXIF date but the file‑system timestamp is the upload time.
-- If you set a **Subfolder** habit, append `&album=Holiday2026`.
+For large videos use the web page, which splits files into resumable requests. A Shortcut doing a single PUT may exceed a proxy's request limit. Send `X-File-SHA256` for verification and `X-Upload-Token` for the password. Avoid secrets in the URL.

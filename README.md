@@ -27,7 +27,7 @@ Yolla is a small personal tool with a deliberately narrow scope. Its aim is not 
 - **Transfer in both directions.** Devices that can reach your Yolla address and authenticate can upload files and download the files you place in `Outbox`.
 - **Reach your server while away.** Configure a tunnel or your own HTTPS reverse proxy to use Yolla outside your local network. Your server must stay running, have enough disk space and be reachable from the sending device.
 - **Use storage you already have.** You can move a batch of travel photos to your own disk without buying an additional cloud storage subscription. Storage, connectivity and any hosting or tunnel costs depend on your setup.
-- **Keep the setup small.** The application logic lives in one C# file and one HTML file, with no third-party NuGet or JavaScript packages and no separate database. The documented setup uses Docker, or you can run it with .NET 10. The web page includes no third-party scripts or analytics.
+- **Keep the setup small.** One C# file serves the page. Two local scripts handle SHA-256 and QR codes. Yolla runs on Docker or .NET 10 with no database, third-party application packages, remote scripts or analytics.
 - **Inspect and adapt it.** Yolla is free software under the MIT licence. Read the code, modify it for your needs or contribute a change.
 
 ## When it fits
@@ -39,12 +39,12 @@ It handles transfers you start yourself. It does not provide automatic backgroun
 ## What it does
 
 - Transfers the bytes provided by the browser without recompressing photos or videos. The device may convert media before upload; see the iPhone note below.
-- Uploads three files at a time with retries, and shows progress, speed and time left.
+- Uploads three files at a time. Check each file’s progress, pause after the current chunk or retry failures. The page shows usable space after the configured disk reserve.
 - Streams every file to disk in 32 MB pieces. A dropped connection costs you at most one piece; re-select the same files and it resumes from the exact byte.
-- Never overwrites existing files. The browser skips a file if its name and size match an existing upload; this is not a content comparison. Other name collisions get a suffix such as `IMG_0001 (1).JPG`.
+- Checks SHA-256 in the browser and on disk before saving. Matching files are skipped only when the name (including a numbered copy), size and hash match. Different content gets a suffix such as `IMG_0001 (1).JPG`.
 - Preserves the last-modified timestamp supplied by the browser, where the filesystem supports it. Optional `YYYY/YYYY-MM/` subfolders use that timestamp; the app does not extract the capture date from EXIF.
 - **Receive** tab: put files in the `Outbox` folder on the computer and they appear on the phone. Download one, several as a ZIP, or on iPhone tap *Save to Photos* and they go straight into the gallery.
-- Uses a browser interface. Drag & drop and paste on desktop. A second button takes non-media files. Light and dark theme, English and Turkish. On iPhone, *Add to Home Screen* gives you an app icon.
+- Select a folder on supported browsers to keep nested paths. Empty directories are omitted. Drag, drop and paste files on desktop. Switch between English and Turkish or light and dark themes.
 - Optional access token, optional size cap, optional subfolder per batch.
 - Runs behind Cloudflare Tunnel, ngrok, your own reverse proxy (even under a sub-path) or plain LAN. Chunks stay under Cloudflare's 100 MB request limit.
 
@@ -126,10 +126,18 @@ Windows paths go with forward slashes: `-v "C:/Users/you/Pictures/Yolla:/data"`.
 
 1. On the computer: <http://localhost:8080>. From a phone on the same Wi‑Fi: `http://<computer-ip>:8080` (the installer prints it). No tunnel involved, so this is the fastest path.
 2. The first visit asks for the token. It's remembered on that device. To enter a different one later, tap *change token* next to the folder stats.
-3. **Photos & Videos** opens the phone's photo picker. Pick what you want; the upload starts right away. **Any file** opens the file browser instead, for documents, ZIPs and, on iPhone, original videos (see below).
+3. **Choose original files** opens the file picker. **Choose from gallery** opens the media picker. Your device can convert media before the browser receives it. See [iPhone originals](docs/ios-originals.md).
 4. **Subfolder** is optional; `Holiday2026` puts this batch in a subfolder of that name.
-5. Keep the page open until it says **Done**. If it doesn't, pick the same files again and it resumes.
-6. **Receive**: on the computer, put files into the `Outbox` folder inside your Yolla folder. On the phone open the Receive tab, tap what you want, then *Download* (one file, or a ZIP for several) or, on iPhone, *Save to Photos*.
+5. Keep the page open until you see **Verified** or **already there**. After a disconnect, select the same files and destination again to resume. Computing the hash reads each file before the upload, including large videos.
+6. **Receive** lists files placed in `Outbox`. Select one to download, or several for a ZIP. Optional **Thumbnails** loads visible JPEG, PNG, WebP and AVIF files up to 4 MiB each. The browser receives the whole image.
+
+### Connect another device
+
+Open the QR button in the header. The standard code opens the site without including the password. Use a reachable network address or set `YOLLA_PUBLIC_URL` if you open Yolla on localhost. For links over 134 UTF-8 bytes, use **Copy link**.
+
+With an access password set, **Invite for 1 hour** creates a link for uploads into a separate `Guest-…` folder. The link gives no access to downloads, recent files or shared text. Only one invite is active. A new invite, revocation or server restart invalidates it. Anyone holding the link can upload until then, subject to your network and Cloudflare Access rules.
+
+**Text or link** lets devices using the same password read or replace one shared note (16 KiB). Reopen it to refresh. Clear it from any device or restart the server to discard it.
 
 ## Reach it from anywhere
 
@@ -138,7 +146,7 @@ Yolla is a plain HTTP server on port 8080. Anything that can forward HTTP to it 
 **Cloudflare Tunnel** provides HTTPS access without router port forwarding and can be used behind CGNAT.
 
 - Quick tunnel, no account: `--tunnel quick` in the installer, or `docker compose --profile quick up -d`, or with cloudflared installed on the machine, `cloudflared tunnel --url http://localhost:8080`. A random `https://….trycloudflare.com` address is assigned and changes on every restart. Suitable for temporary transfers.
-- Named tunnel, your own domain, permanent address: in the [Zero Trust dashboard](https://one.dash.cloudflare.com) go to **Networks → Tunnels → Create a tunnel → Cloudflared**, pick **Docker** and copy the token. Run the installer with `--tunnel cloudflare --cf-token <token>` (or put it in `.env` and use the `cloudflare` profile). Back in the dashboard add a **Public Hostname**: subdomain `yolla`, your domain, service **HTTP**, URL `yolla:8080`. Open `https://yolla.yourdomain.com` on the phone. If you want a proper login screen in front, add **Cloudflare Access** (Access → Applications → Self-hosted, one-time PIN by e-mail); the free plan covers up to 50 users.
+- For a permanent address, use a separate named tunnel for Yolla. Protect the hostname with [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) first. Allow only trusted email addresses. Create a tunnel in the [Cloudflare dashboard](https://dash.cloudflare.com/) and route the hostname to `http://yolla:8080`. Store only that tunnel's token as `CLOUDFLARE_TUNNEL_TOKEN` in your local `.env`. Set a strong `UPLOAD_TOKEN`, `YOLLA_BIND=127.0.0.1`, `COMPOSE_PROFILES=cloudflare` and a reachable `YOLLA_PUBLIC_URL`. Run `docker compose up -d`. The `yolla-cloudflared` container uses `yolla-network` and needs no disk mount. Verify access from a signed-out browser before sharing. Cloudflare proxies the traffic. SHA-256 checks integrity and does not encrypt the contents.
 
 **ngrok** is the quickest way to get a URL for a test. Sign up, run `ngrok config add-authtoken <token>`, then `ngrok http 8080`. Or `--tunnel ngrok --ngrok-token <token>` in the installer; the URL is at <http://localhost:4040>. Claim the free static domain in the ngrok dashboard and pass `--ngrok-domain name.ngrok-free.app` to keep the same URL. The first visit shows ngrok's interstitial page; tap **Visit Site** once. Yolla sends the header that skips it for API calls, so uploads aren't affected.
 
@@ -146,7 +154,7 @@ Yolla is a plain HTTP server on port 8080. Anything that can forward HTTP to it 
 
 ## Good to know
 
-- **Videos picked from Photos on an iPhone lose quality.** Safari re-encodes them (HEVC to H.264 at a lower bitrate; 4K/60 gets visibly softer, and some people report the audio track going missing). No web page can turn this off. For untouched originals use **Any file → Files app** (save the video to Files first) or the short Shortcut in [docs/ios-originals.md](docs/ios-originals.md), which also gives you original HEIC photos. Photos picked from Photos arrive as full-resolution JPEG converted from HEIC, which is fine for almost everyone.
+- **iPhone originals.** The photo picker may convert images or videos before the page receives them. In Photos, choose **Share → Export Unmodified Originals** and save to Files. Select those files in Yolla. Verification covers the bytes handed to the browser. See [Apple's instructions](https://support.apple.com/en-us/111762).
 - **ngrok's free plan is about 1 GB of transfer a month.** That's one holiday album. Use Cloudflare or the LAN for big batches.
 - **Cloudflare takes 100 MB per request** on free plans. That's why uploads are chunked; keep `CHUNK_MB` under 100.
 - **Keep the screen on.** Over HTTPS Yolla asks iOS to keep the screen awake. On plain `http://` LAN addresses it can't, so turn off auto-lock yourself. Selecting hundreds of items also takes a moment before the upload starts; that's iOS preparing them.
@@ -164,7 +172,9 @@ Environment variables. The installer writes them to `.env`.
 | `UPLOAD_TOKEN` | empty = no auth | Shared secret, sent as `X-Upload-Token` header or `?token=`. |
 | `GROUP_BY_DATE` | `false` | `true` puts files under `2026/2026-09/` by photo date. |
 | `CHUNK_MB` | `32` | Upload chunk size. |
-| `MAX_UPLOAD_MB` | `0` (no limit) | Reject single files bigger than this. |
+| `MAX_UPLOAD_MB` | `0` (no limit) | Maximum size per file in MiB. |
+| `MIN_FREE_MB` | `0` (disabled) | Space to leave on the destination volume in MiB. A rejected write returns HTTP 507. |
+| `YOLLA_PUBLIC_URL` | empty | Trusted base URL for QR codes and invitations, including any sub-path. Never put a token in it. |
 | `SHARE_DIR` | `<UPLOAD_DIR>/Outbox` | The one folder the phone may read (Receive tab). `off` disables it. |
 | `ASPNETCORE_HTTP_PORTS` | `8080` | Port inside the container. |
 
@@ -178,8 +188,8 @@ There's an end-to-end test in `tests/smoke.sh` that publishes the app, starts it
 
 ## Roadmap
 
-- [ ] Thumbnails in the Receive tab
-- [ ] QR code / invite link for giving family access
+- [x] Optional thumbnails in the Receive tab
+- [x] QR codes and temporary upload-only links
 - [ ] Optional server-side HEIC → JPEG
 - [ ] Multiple tokens, one subfolder per person
 - [ ] Single-exe Windows tray app, no Docker

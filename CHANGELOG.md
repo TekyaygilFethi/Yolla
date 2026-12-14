@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0
+
+- Verify browser uploads using SHA-256 and check content before skipping a duplicate.
+- Add folder uploads, pause and resume, per-file status, available disk space and optional Outbox thumbnails.
+- Connect devices with a local QR code, issue a one-hour upload-only invitation or share a short text note.
+- Keep uploads separate from Outbox, reject linked paths and support a minimum free-space reserve.
+- Give the named Cloudflare connector its own container and network. Support `YOLLA_PUBLIC_URL` for links.
+- Upgrade note: older partial uploads lack a digest. The browser starts those files again. Completed files remain in place.
+
 ## 1.0.0
 
 - First release: upload photos, videos and any file from a phone or browser to a folder on your PC.

@@ -27,7 +27,7 @@ Yolla, kapsamı bilinçli olarak dar tutulmuş küçük bir kişisel araçtır. 
 - **İki yönde aktarım yaparsınız.** Yolla adresine ulaşabilen ve erişim şifresiyle giriş yapabilen cihazlar dosya yükleyebilir, `Outbox` klasörüne koyduğunuz dosyaları indirebilir.
 - **Ev dışından da erişebilirsiniz.** Bir tünel veya kendi HTTPS reverse proxy'nizle dışarıdan erişimi yapılandırabilirsiniz. Sunucunun açık, disk alanının yeterli ve adresin gönderen cihazdan erişilebilir olması gerekir.
 - **Elinizdeki depolama alanını kullanırsınız.** Örneğin tatil fotoğraflarını ek bir bulut depolama aboneliği almadan kendi diskinize aktarabilirsiniz. Depolama, bağlantı ve varsa sunucu ya da tünel hizmetinin maliyeti seçtiğiniz kuruluma bağlıdır.
-- **Kurulum küçük kalır.** Uygulamanın işleyişi bir C# dosyası ile bir HTML dosyasında yer alır. Üçüncü taraf NuGet veya JavaScript paketi ve ayrı bir veritabanı gerektirmez. Belgelenen kurulum Docker kullanır; .NET 10 ile de çalıştırabilirsiniz. Web sayfasında üçüncü taraf script veya analiz aracı bulunmaz.
+- **Kurulum küçük kalır.** Tek C# dosyası web sayfasını sunar. İki yerel JavaScript dosyası SHA-256 hesabını ve QR kodunu üretir. Docker veya .NET 10 yeterlidir. Ayrı veritabanı, üçüncü taraf uygulama paketi veya analiz aracı gerekmez.
 - **Kodu inceleyip değiştirebilirsiniz.** Yolla, MIT lisansıyla ücretsiz ve açık kaynak olarak sunulur. Kodu okuyabilir, kendi ihtiyacınıza göre uyarlayabilir veya katkıda bulunabilirsiniz.
 
 ## Hangi ihtiyaçlara uygun?
@@ -39,12 +39,12 @@ Aktarımları siz başlatırsınız. Otomatik arka plan yedeklemesi, senkronize 
 ## Neler yapar?
 
 - Tarayıcının ilettiği dosyayı fotoğraf veya video sıkıştırması uygulamadan aktarır. Cihaz, yükleme öncesinde medyayı dönüştürebilir; aşağıdaki iPhone notuna bakın.
-- Aynı anda üç dosya yükler, hata olursa yeniden dener; ilerlemeyi, hızı ve kalan süreyi gösterir.
+- Aynı anda üç dosya yükler. Her dosyanın ilerlemesini ayrı görebilir, mevcut parça tamamlanınca aktarımı duraklatabilir ve hatalı yüklemeleri yeniden deneyebilirsiniz. Sayfa, diskte ayrılan paydan sonra kullanılabilir alanı gösterir.
 - Her dosyayı 32 MB'lık parçalar hâlinde doğrudan diske yazar. Bağlantı koparsa en fazla bir parça kaybedersiniz; aynı dosyaları yeniden seçtiğinizde kaldığı bayttan devam eder.
-- Mevcut dosyaların üzerine yazmaz. Tarayıcı, adı ve boyutu mevcut bir yüklemeyle eşleşen dosyayı atlar; bu bir içerik karşılaştırması değildir. Diğer ad çakışmalarında `IMG_0001 (1).JPG` gibi bir ek kullanılır.
+- Dosyayı kaydetmeden önce tarayıcıdaki ve diskteki SHA-256 değerlerini karşılaştırır. Adı, boyutu ve içeriği eşleşen dosyayı atlar. İçerik farklıysa `IMG_0001 (1).JPG` gibi bir ad kullanır. Yeniden gönderimde numaralı kopyaları da kontrol eder.
 - Dosya sistemi desteklediğinde tarayıcının ilettiği son değiştirilme tarihini korur. İsteğe bağlı `YYYY/YYYY-AA/` alt klasörleri bu tarihe göre oluşturulur; uygulama EXIF içinden çekim tarihi okumaz.
 - **Al** sekmesi: bilgisayarda `Outbox` klasörüne koyduğunuz dosyalar telefonda listelenir. Tek dosyayı indirebilir, birkaçını seçip ZIP olarak alabilir, iPhone'da *Fotoğraflara Kaydet* ile doğrudan galeriye aktarabilirsiniz.
-- Tarayıcı üzerinden kullanılır. Bilgisayarda sürükle-bırak ve yapıştırma desteklenir. İkinci düğme fotoğraf dışındaki dosyaları da kabul eder. Açık ve koyu tema, Türkçe ve İngilizce arayüz. iPhone'da *Ana Ekrana Ekle* dendiğinde bir uygulama simgesi gibi görünür.
+- Destekleyen tarayıcılarda alt klasör yapısını koruyarak klasör yükleyebilirsiniz. Boş klasörler gönderilmez. Masaüstünde sürükle-bırak ve yapıştırma desteği vardır. Açık ve koyu tema, Türkçe ve İngilizce arayüz seçenekleri bulunur.
 - İsteğe bağlı erişim şifresi, dosya boyutu sınırı ve her aktarım için ayrı alt klasör.
 - Cloudflare Tunnel, ngrok, kendi reverse proxy'niz (alt yol altında bile) ya da düz yerel ağ; hepsinin arkasında çalışır. Parçalar Cloudflare'in istek başına 100 MB sınırının altında kalır.
 
@@ -130,10 +130,18 @@ Compose kullanacaksanız: `git clone`, ardından `cp .env.example .env`, dosyay�
 
 1. Bilgisayarda <http://localhost:8080> adresini açın. Aynı Wi‑Fi ağındaki telefondan `http://<bilgisayarın-ip-adresi>:8080` ile bağlanın (script bu adresi ekrana yazar). Arada tünel olmadığı için en hızlı yol budur.
 2. İlk girişte şifre sorulur ve o cihazda hatırlanır. Daha sonra başka bir şifre girmek isterseniz klasör bilgisinin yanındaki *şifreyi değiştir* bağlantısını kullanın.
-3. **Fotoğraf & Video** düğmesi telefonun fotoğraf seçicisini açar; seçtiğiniz anda yükleme başlar. **Herhangi bir dosya** düğmesi ise dosya tarayıcısını açar: belgeler, ZIP dosyaları ve iPhone'da videoların orijinalleri için (aşağıya bakın).
+3. **Orijinal dosyaları seç** ile dosya tarayıcısını, **Galeriden seç** ile medya seçiciyi açın. Telefonunuz medyayı tarayıcıya vermeden önce dönüştürebilir. [iPhone'da özgün dosyaları seçme](docs/ios-originals.md) adımlarına bakın.
 4. **Alt klasör** kutusu isteğe bağlıdır; `Tatil2026` yazarsanız o aktarım aynı adlı bir alt klasöre gider.
-5. Ekranda **Tamamlandı** yazana kadar sayfayı kapatmayın. Bağlantı koparsa aynı dosyaları yeniden seçin; kaldığı yerden devam eder.
-6. **Al**: bilgisayarda dosyaları Yolla klasörünün içindeki `Outbox` klasörüne koyun. Telefonda Al sekmesini açın, istediklerinize dokunun, ardından *İndir* (tek dosya ya da birkaçı için ZIP) ya da iPhone'da *Fotoğraflara Kaydet* deyin.
+5. Dosyanın yanında **Doğrulandı** veya **zaten vardı** yazana kadar sayfayı açık tutun. Bağlantı koparsa aynı hedefi ve dosyaları tekrar seçin. Büyük videolarda yükleme öncesi SHA-256 hesabı nedeniyle okuma aşaması zaman alabilir.
+6. Bilgisayardaki `Outbox` klasörüne koyduğunuz dosyaları **Al** sekmesinden indirin. Birden fazla dosya seçerseniz ZIP indirilir. **Önizlemeler** seçeneği ekranda görünen ve 4 MiB'ı aşmayan JPEG, PNG, WebP ve AVIF dosyalarını tarayıcıya indirir.
+
+### Başka bir cihaz bağlama
+
+Üstteki QR düğmesini açın. Normal QR kodu yalnızca site adresini içerir. Bilgisayarda localhost kullanıyorsanız telefonun erişebildiği bir ağ adresinden açın veya `YOLLA_PUBLIC_URL` ayarını yapın. UTF-8 olarak 134 baytı aşan adreslerde **Bağlantıyı kopyala** seçeneğini kullanın.
+
+Şifreyle giriş yaptıktan sonra **1 saatlik davet oluştur** seçeneğiyle bir başkasının ayrı bir `Guest-…` klasörüne dosya göndermesini sağlayabilirsiniz. Davetle indirme yapılamaz, son yüklemeler ve paylaşılan metin görülemez. Aynı anda tek davet geçerlidir. Yeni davet oluşturmak, daveti iptal etmek veya sunucuyu yeniden başlatmak eski bağlantıyı geçersiz kılar. Süre dolana kadar bağlantıyı bilenler yükleme yapabilir. Ağ ve Cloudflare Access kuralları davetliler için de geçerlidir.
+
+**Metin veya bağlantı** ile aynı şifreyi kullanan cihazlar arasında tek bir not paylaşabilirsiniz. Son metin bellekte tutulur, üst sınır 16 KiB'dır. Güncel içeriği görmek için pencereyi yeniden açın. **Temizle** düğmesi veya sunucunun yeniden başlatılması metni siler.
 
 ## Her yerden erişim
 
@@ -142,7 +150,7 @@ Yolla, 8080 portunda çalışan sıradan bir HTTP sunucusudur; HTTP trafiği ile
 **Cloudflare Tunnel** ile modemde port açmadan HTTPS erişimi sağlanabilir. CGNAT arkasındaki kurulumlarda da kullanılabilir.
 
 - Hızlı tünel, hesap gerekmez: scriptte `--tunnel quick`, ya da `docker compose --profile quick up -d`, ya da bilgisayarda cloudflared kuruluysa `cloudflared tunnel --url http://localhost:8080`. Her yeniden başlatmada değişen rastgele bir `https://….trycloudflare.com` adresi oluşturulur. Geçici aktarımlar için kullanılabilir.
-- Kalıcı tünel, kendi alan adınızla: [Zero Trust panelinde](https://one.dash.cloudflare.com) **Networks → Tunnels → Create a tunnel → Cloudflared** yolunu izleyin, **Docker** seçeneğini seçip token'ı kopyalayın. Scripti `--tunnel cloudflare --cf-token <token>` ile çalıştırın (ya da token'ı `.env` dosyasına yazıp `cloudflare` profilini kullanın). Panele dönüp bir **Public Hostname** ekleyin: subdomain `yolla`, alan adınız, servis türü **HTTP**, URL `yolla:8080`. Artık telefondan `https://yolla.alanadiniz.com` adresine bağlanabilirsiniz. Önüne gerçek bir giriş ekranı istiyorsanız **Cloudflare Access** ekleyin (Access → Applications → Self-hosted, e-postaya gelen tek kullanımlık kodla giriş); ücretsiz plan 50 kullanıcıya kadar yeterlidir.
+- Kalıcı adres için Yolla'ya özel bir tünel kullanın. Önce [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) ile siteye yalnızca izin verdiğiniz e-posta adreslerinin giriş yapmasını sağlayın. [Cloudflare panelinde](https://dash.cloudflare.com/) ayrı bir tünel oluşturun ve alan adını `http://yolla:8080` hedefine yönlendirin. Bu tünelin anahtarını yerel `.env` içindeki `CLOUDFLARE_TUNNEL_TOKEN` alanına kaydedin. Güçlü bir `UPLOAD_TOKEN` belirleyin. `YOLLA_BIND=127.0.0.1`, `COMPOSE_PROFILES=cloudflare` ve erişilebilir adresi gösteren `YOLLA_PUBLIC_URL` ayarlarını yapıp `docker compose up -d` çalıştırın. `yolla-cloudflared` yalnızca `yolla-network` ağına bağlanır ve veri klasörüne erişmez. Adresi paylaşmadan önce gizli pencereden erişim kontrolünü sınayın. Trafik Cloudflare üzerinden geçer. SHA-256 bütünlüğü doğrular, içeriği şifrelemez.
 
 **ngrok**, deneme için adres almanın en hızlı yolu. Hesap açın, `ngrok config add-authtoken <token>` komutunu bir kez çalıştırın, ardından `ngrok http 8080`. Ya da scriptte `--tunnel ngrok --ngrok-token <token>` verin; adresi <http://localhost:4040> üzerinden görebilirsiniz. ngrok panelinden ücretsiz sabit alan adını alıp `--ngrok-domain isim.ngrok-free.app` verirseniz adres hep aynı kalır. İlk girişte ngrok'un ara sayfası çıkar; bir kez **Visit Site** düğmesine basmanız yeterlidir. Yolla, API isteklerine bu sayfayı atlatan başlığı eklediği için yüklemeler etkilenmez.
 
@@ -150,7 +158,7 @@ Yolla, 8080 portunda çalışan sıradan bir HTTP sunucusudur; HTTP trafiği ile
 
 ## Bilmekte fayda var
 
-- **iPhone'da Fotoğraflar'dan seçilen videoların kalitesi düşer.** Safari bu videoları yeniden kodlar: HEVC yerine daha düşük bitrate'li H.264. 4K/60 çekimlerde fark gözle görülür; ses kanalının kaybolduğunu bildiren kullanıcılar da var. Bunu hiçbir web sayfası engelleyemez, iOS'un kendi davranışıdır. Orijinali istiyorsanız videoyu önce Dosyalar'a kaydedin, sonra **Herhangi bir dosya → Dosyalar** ile seçin; ya da [docs/ios-originals.md](docs/ios-originals.md) dosyasındaki kısa Kısayol'u kurun, bu yolla fotoğrafların orijinal HEIC dosyaları da gelir. Fotoğraflar'dan seçilen fotoğraflar ise HEIC'ten dönüştürülmüş tam çözünürlüklü JPEG olarak gelir; çoğu kullanım için yeterlidir.
+- **iPhone'da özgün dosyaları koruma.** Medya seçici yüklemeden önce dosyaları dönüştürebilir. Fotoğraflar'da **Paylaş → Değiştirilmemiş Özgünleri Dışa Aktar** ile Dosyalar'a kaydedin ve Yolla'da o dosyaları seçin. Doğrulama tarayıcıya teslim edilen içerikten başlar. [Apple'ın adımlarını inceleyin](https://support.apple.com/tr-tr/111762).
 - **ngrok'un ücretsiz planı ayda yaklaşık 1 GB trafik verir.** Bu, bir tatil albümüne denk gelir. Büyük aktarımlar için Cloudflare ya da yerel ağı kullanın.
 - **Cloudflare, ücretsiz planlarda istek başına 100 MB kabul eder.** Yüklemelerin parçalı olmasının nedeni budur; `CHUNK_MB` değerini 100'ün altında tutun.
 - **Ekran açık kalmalı.** HTTPS üzerinden bağlandığınızda Yolla iOS'tan ekranı açık tutmasını ister. Düz `http://` yerel ağ adreslerinde bunu yapamaz; otomatik kilidi kendiniz kapatın. Yüzlerce öğe seçtiğinizde yükleme başlamadan önce kısa bir bekleme olması normaldir, iOS dosyaları hazırlar.
@@ -168,7 +176,9 @@ Tüm ayarlar ortam değişkenidir. Script bunları sizin için `.env` dosyasına
 | `UPLOAD_TOKEN` | boş = şifre yok | Ortak şifre. `X-Upload-Token` başlığıyla ya da `?token=` parametresiyle gönderilir. |
 | `GROUP_BY_DATE` | `false` | `true` olduğunda dosyalar çekim tarihine göre `2026/2026-09/` gibi klasörlere gider. |
 | `CHUNK_MB` | `32` | Yükleme parçalarının boyutu. |
-| `MAX_UPLOAD_MB` | `0` (sınırsız) | Bundan büyük dosyaları reddeder. |
+| `MAX_UPLOAD_MB` | `0` (sınırsız) | Dosya başına üst sınır (MiB). |
+| `MIN_FREE_MB` | `0` (kapalı) | Hedef diskte boş bırakılacak alan (MiB). Yer yetersizse HTTP 507 döner. |
+| `YOLLA_PUBLIC_URL` | boş | QR ve davetler için varsa alt yolu da içeren güvenilir adres. Şifre eklemeyin. |
 | `SHARE_DIR` | `<UPLOAD_DIR>/Outbox` | Telefonun okuyabildiği tek klasör (Al sekmesi). `off` verilirse kapanır. |
 | `ASPNETCORE_HTTP_PORTS` | `8080` | Konteynerin içindeki port. |
 
@@ -182,8 +192,8 @@ Sayfa, her dosyadan önce `GET /api/exists` ile sunucuya sorar: bu dosya zaten v
 
 ## Yol haritası
 
-- [ ] Al sekmesinde küçük resimler
-- [ ] Aileye erişim vermek için QR kod ya da davet bağlantısı
+- [x] Al sekmesinde isteğe bağlı küçük resimler
+- [x] QR kodu ve yalnızca yüklemeye izin veren süreli davetler
 - [ ] İsteğe bağlı olarak sunucu tarafında HEIC → JPEG dönüşümü
 - [ ] Birden fazla şifre, kişi başına ayrı alt klasör
 - [ ] Docker gerektirmeyen, tek exe'den oluşan Windows uygulaması

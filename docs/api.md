@@ -4,24 +4,30 @@ Yolla is one ASP.NET Core minimal‑API file (`src/Yolla/Program.cs`) and one st
 
 ## Upload flow
 
-1. For each file the page computes `id = hash(name | size | lastModified | subfolder)` and asks `GET /api/exists`. If a file with the same name **and** size is on disk → skipped. If a partial `.yolla-<id>.part` exists → the answer says how many bytes are there and the upload resumes from that offset.
-2. The file is sliced into `CHUNK_MB` pieces. Each is sent as a raw `PUT /api/upload` body and appended to the `.part` file. Kestrel streams the body straight into a `FileStream`; nothing is buffered in memory, so memory use stays flat regardless of file size.
-3. When `received == size` the `.part` is renamed to its final unique name (`name (1).ext` on collision) and the original timestamp is restored from `mtime`.
-4. Three files upload in parallel; each chunk retries with exponential back‑off; a `409` from the server (offset mismatch) re‑syncs the offset. Stale `.part` files older than 3 days are removed at startup and every 6 hours.
+1. The browser hashes the selected file in a worker using 1 MiB reads. It sends the lowercase SHA-256 hex digest in `X-File-SHA256` on both `GET /api/exists` and each `PUT /api/upload`. The server checks the original name and its numbered copies. Only a matching size and SHA-256 produce `exists: true`. Without a hash, the server never recommends skipping.
+2. The client derives an upload ID from the filename, byte length, modification time, album and folder. The digest also forms part of the temporary filename, so different contents cannot resume each other. Uploads stream into a `.part` file in `CHUNK_MB` requests.
+3. On completion the server rereads the temporary file and compares the hash before renaming it. A mismatch discards the temporary file and returns HTTP 422. On success, the client checks the server digest and byte count. Legacy owner uploads without a digest are accepted without verification.
+4. Three files can upload concurrently. Pause finishes the current operation and waits before the next chunk. On a network error or offset conflict the client asks for the confirmed offset again. Abandoned parts expire after three days.
 
 Because the id is derived from the file, resuming works after a page reload, a phone reboot, or a Yolla restart.
 
 ## Endpoints
 
-All `/api/*` routes except `/api/config` require the token when `UPLOAD_TOKEN` is set: header `X-Upload-Token: …`, query `?token=…`, or the `yolla_token` cookie the page sets (`SameSite=Strict`, so it's never sent cross-site) — that last one is what lets download links work without a token in the URL.
+When `UPLOAD_TOKEN` is set, all API routes except `/api/config` require authentication. Prefer the `X-Upload-Token` header. The query form is for legacy clients and may appear in proxy logs. The browser sets a SameSite=Strict cookie for GET requests including downloads. Creating invitations and writing shared text require the header and a configured password.
+
+Guests send `X-Yolla-Invite` instead of the owner token. Only the upload and existence endpoints accept this key, scoped to the invitation's directory. Guests must supply the digest on PUT. One invitation is active for one hour or until replaced, revoked or the server restarts. A request already accepted can finish. The owner can share a URL ending in `#invite=<key>`. The fragment stays in the browser and the key travels in the header. Treat the whole URL as a secret. Cloudflare Access still applies.
 
 | Method | Path | Query | Returns |
 |---|---|---|---|
-| GET | `/api/config` | – | `{ name, version, chunkBytes, maxBytes, tokenRequired, groupByDate }` (public) |
-| GET | `/api/stats` | `album?` | `{ count, bytes }` for the folder |
+| GET | `/api/config` | – | `{ name, version, chunkBytes, maxBytes, tokenRequired, groupByDate, publicUrl, outbox, outboxPath }` (public) |
+| GET | `/api/stats` | `album?` | `{ count, bytes, freeBytes, reserve }`, space in bytes before subtracting the reserve |
+| POST | `/api/invite` | – | `{ key, expires }`, replaces the previous link |
+| DELETE | `/api/invite` | – | Revoke the active invitation, HTTP 204 |
+| GET | `/api/text` | – | `{ text }`, last shared note in memory |
+| PUT | `/api/text` | – | Raw UTF-8, 16 KiB maximum. Empty body clears the note. HTTP 204 |
 | GET | `/api/recent` | `album?`, `n?` | latest uploads `[ { name, bytes, modified } ]` |
-| GET | `/api/exists` | `name`, `size`, `mtime?`, `album?`, `id?` | `{ exists, partial }` |
-| PUT | `/api/upload` | `name`, `size?`, `offset?`, `id?`, `mtime?`, `album?` | `{ done, received, saved? }` — body is the raw chunk |
+| GET | `/api/exists` | `name`, `size`, `mtime?`, `album?`, `folder?`, `id?` | `{ exists, partial, sha256? }` |
+| PUT | `/api/upload` | `name`, `size?`, `offset?`, `id?`, `mtime?`, `album?`, `folder?` | `{ done, received, saved?, sha256? }` and raw request body |
 | GET | `/api/outbox` | `path?` | `{ path, items: [ { name, dir, bytes, modified } ] }` — the Outbox only |
 | GET | `/api/outbox/file` | `path`, `dl?` | the file (range requests supported; `dl=true` forces a download) |
 | GET | `/api/outbox/zip` | `p` (repeat) | streamed ZIP of the given files/folders |
@@ -32,22 +38,21 @@ All `/api/*` routes except `/api/config` require the token when `UPLOAD_TOKEN` i
 ### Examples
 
 ```bash
-# whole file in one request
-curl -T movie.mp4 "http://localhost:8080/api/upload?name=movie.mp4&token=mysecret"
+# Supply UPLOAD_TOKEN through your environment. Linux example using sha256sum.
+auth="X-Upload-Token: $UPLOAD_TOKEN"
+hash="X-File-SHA256: $(sha256sum movie.mp4 | cut -d ' ' -f1)"
+curl -f -H "$auth" -H "$hash" -T movie.mp4 "http://localhost:8080/api/upload?name=movie.mp4"
 
-# chunked by hand: 2 pieces of a 3.5 MB file
-curl -X PUT --data-binary @part0 "http://localhost:8080/api/upload?name=a.bin&size=3500000&offset=0&id=abc123&token=mysecret"
-curl -X PUT --data-binary @part1 "http://localhost:8080/api/upload?name=a.bin&size=3500000&offset=2000000&id=abc123&token=mysecret"
-
-# what's already there?
-curl "http://localhost:8080/api/exists?name=a.bin&size=3500000&id=abc123&token=mysecret"
+# Use the same digest for the complete file on every chunk.
+q="name=movie.mp4&size=$(wc -c <movie.mp4 | tr -d ' ')&id=movie1"
+curl -f -H "$auth" -H "$hash" "http://localhost:8080/api/exists?$q"
 ```
 
 ## File naming & safety
 
 - Names are reduced to their last path segment and stripped of characters Windows rejects (`<>:"/\|?*` and control characters), because the target is usually a Windows bind mount.
 - Existing files are never overwritten; collisions get ` (1)`, ` (2)`, …
-- Subfolder names are sanitised the same way and resolved inside `UPLOAD_DIR` only.
+- The optional `folder` value holds the relative directory without the filename, with up to 32 slash-separated components and 1024 characters. Invalid segments are rejected. Upload destinations cannot point into the Outbox or traverse symbolic links.
 - Uploads are never served back. The only readable folder is `SHARE_DIR` (the Outbox); paths are resolved strictly inside it, hidden files are skipped. `/api/recent` returns names and sizes only. `SHARE_DIR=off` removes the read endpoints entirely.
 - The token is compared in constant time; failed attempts are slowed down and, after 20 in a minute, answered with `429`.
 - Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; API responses are `Cache-Control: no-store`.
@@ -55,5 +60,6 @@ curl "http://localhost:8080/api/exists?name=a.bin&size=3500000&id=abc123&token=m
 
 ## Limits
 
+- `MIN_FREE_MB` is a best-effort free-space reserve, not a quota. When enabled, missing disk information or insufficient space returns HTTP 507. Concurrent writes outside Yolla may still consume space.
 - No request‑size limit in Kestrel (`MaxRequestBodySize = null`), no minimum data rate (slow mobile links are fine), 10 min keep‑alive.
 - `CHUNK_MB` (default 32) is the chunk size; keep it under 100 with Cloudflare in front. `MAX_UPLOAD_MB` (default 0 = unlimited) caps single files.

@@ -13,10 +13,12 @@ Only the latest release is supported.
 - **Uploads are write-only.** Nothing that was uploaded can be read back through Yolla. The only
   readable folder is the Outbox (`SHARE_DIR`) you fill on purpose; paths are resolved strictly inside it and
   `SHARE_DIR=off` removes the read endpoints. `/api/recent` returns names and sizes, nothing else.
+- **Integrity.** Browser uploads use a SHA-256 digest of the selected file. The server verifies the temporary file before moving it. A digest checks for unintended changes. It cannot authenticate a malicious sender or guarantee what the OS passed to the browser.
+- **Guest links.** A random key authorizes uploads and duplicate checks only in its own guest folder. One invite lasts an hour at most. A replacement, revocation or restart blocks new requests with the old key. Protect the URL like a password. Cloudflare Access rules still apply.
+- **Shared text.** Devices with the owner token can read or replace one 16 KiB note held in memory. Clear it explicitly or restart the application.
 - **Token.** Optional shared secret, compared in constant time. Failed attempts are slowed down and,
   after 20 in a minute, answered with `429`. The token can be sent as a header (what the page does) or
-  as `?token=` for scripts, or as the `SameSite=Strict` cookie the page sets for download links; be aware that
-  query strings can end up in proxy logs.
+  as `?token=` for scripts, or as the `SameSite=Strict` cookie the page sets for GET requests including downloads. Creating invites and writing text require the header. Query strings can end up in proxy logs.
 - **File names** are reduced to their last path segment and stripped of characters Windows rejects.
   Subfolder names get the same treatment and are resolved inside `UPLOAD_DIR` only. Existing files
   are never overwritten.
@@ -29,6 +31,7 @@ Only the latest release is supported.
 ## What it does not do
 
 - It does not do TLS itself. Put it behind a tunnel or a reverse proxy for HTTPS (the README shows how).
+- TLS through a proxy does not provide application-level end-to-end encryption. Use a trusted proxy and a separate tunnel token. Keep credentials out of public URLs, repository files and QR codes.
 - It does not stop someone who has the token from filling your disk. If you share the URL beyond your
-  own devices, set `MAX_UPLOAD_MB` and consider Cloudflare Access in front.
+  own devices, set `MAX_UPLOAD_MB` and `MIN_FREE_MB` and restrict access at the proxy. The disk reserve is best effort.
 - Running without a token on the public internet is unsupported and a bad idea.
