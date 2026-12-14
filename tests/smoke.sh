@@ -42,7 +42,9 @@ check "chunk 3"                "$(curl -s -H "$H" -X PUT --data-binary @"$TMP/ch
 check "last chunk finalises"   "$(curl -s -H "$H" -X PUT --data-binary @"$TMP/chunk_03" "$B/api/upload?$Q&offset=3000000")" '"saved":"2023/2023-11/big.mp4"'
 check "bytes identical"        "$(cmp "$TMP/big.mp4" "$TMP/data/2023/2023-11/big.mp4" && echo same)" "same"
 check "timestamp restored"     "$(date -u -r "$TMP/data/2023/2023-11/big.mp4" +%Y-%m-%d)" "2023-11-14"
-check "duplicate detected"     "$(curl -s -H "$H" "$B/api/exists?$Q")" '"exists":true'
+SHA="$(sha256sum "$TMP/big.mp4" | cut -d ' ' -f1)"
+check "hash required to skip"  "$(curl -s -H "$H" "$B/api/exists?$Q")" '"exists":false'
+check "duplicate detected"     "$(curl -s -H "$H" -H "X-File-SHA256: $SHA" "$B/api/exists?$Q")" '"exists":true'
 check "collision gets (1)"     "$(curl -s -H "$H" -T "$TMP/chunk_00" "$B/api/upload?name=big.mp4&mtime=1700000000000")" '"saved":"2023/2023-11/big (1).mp4"'
 check "empty file"             "$(curl -s -H "$H" -X PUT -H 'Content-Length: 0' "$B/api/upload?name=empty.txt&size=0&offset=0&id=e1")" '"done":true'
 check "oversized declared"     "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" -X PUT --data-binary @"$TMP/chunk_00" "$B/api/upload?name=x.bin&size=10&offset=0&id=o1")" "400"
@@ -70,6 +72,33 @@ curl -s -H "$H" "$B/api/outbox/zip?p=photo.jpg&p=Trip" -o "$TMP/out.zip"
 check "zip streams"             "$(unzip -l "$TMP/out.zip" 2>/dev/null | grep -c -E 'photo.jpg|Trip/notes.txt')" "2"
 check "zip content identical"   "$(cmp <(unzip -p "$TMP/out.zip" photo.jpg) "$TMP/data/Outbox/photo.jpg" && echo same)" "same"
 check "outbox needs token"      "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/outbox")" "401"
+
+echo "== verified uploads"
+HASH="X-File-SHA256: $(printf hello | sha256sum | cut -d ' ' -f1)"
+V="name=sample.txt&size=5&id=verified&folder=album%2Fsub"
+check "hash mismatch"          "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" -H "$HASH" -X PUT -d world "$B/api/upload?$V")" "422"
+check "failed not saved"       "$(find "$TMP/data" -name sample.txt | wc -l | tr -d ' ')" "0"
+check "verified partial"       "$(curl -s -H "$H" -H "$HASH" -X PUT -d he "$B/api/upload?$V")" '"received":2'
+check "resume offset"          "$(curl -s -H "$H" -H "$HASH" "$B/api/exists?$V")" '"partial":2'
+check "different hash offset"  "$(curl -s -H "$H" -H "X-File-SHA256: $SHA" "$B/api/exists?$V")" '"partial":0'
+check "verified completion"    "$(curl -s -H "$H" -H "$HASH" -X PUT -d llo "$B/api/upload?$V&offset=2")" '"sha256":"2cf24dba'
+check "nested folders"         "$(curl -s -H "$H" -H "$HASH" "$B/api/exists?$V")" '"exists":true'
+check "same size, new bytes"   "$(curl -s -H "$H" -H "X-File-SHA256: $SHA" "$B/api/exists?$V")" '"exists":false'
+check "reject invalid folder"  "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" -X PUT -d x "$B/api/upload?name=x&folder=..%2Fdir")" "400"
+check "outbox is read-only"    "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" -X PUT -d x "$B/api/upload?name=x&album=outbox")" "400"
+check "free space"             "$(curl -s -H "$H" "$B/api/stats")" '"freeBytes":'
+check "share text"             "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" -X PUT -d hello "$B/api/text")" "204"
+check "get text"               "$(curl -s -H "$H" "$B/api/text")" '"text":"hello"'
+check "bounded text"           "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" -T "$TMP/chunk_00" "$B/api/text")" "413"
+echo "== guest scope"
+KEY=$(curl -fs -H "$H" -X POST "$B/api/invite" | cut -d '"' -f4)
+G="X-Yolla-Invite: $KEY"
+check "guest upload"           "$(curl -s -H "$G" -H "$HASH" -X PUT -d hello "$B/api/upload?$V&album=Outbox")" '"saved":"Guest-'
+check "guest cannot list"      "$(curl -s -o /dev/null -w '%{http_code}' -H "$G" "$B/api/outbox")" "401"
+check "guest cannot read text" "$(curl -s -o /dev/null -w '%{http_code}' -H "$G" "$B/api/text")" "401"
+check "guest cannot invite"    "$(curl -s -o /dev/null -w '%{http_code}' -H "$G" -X POST "$B/api/invite")" "401"
+check "revoke"                 "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" -X DELETE "$B/api/invite")" "204"
+check "revoked guest"          "$(curl -s -o /dev/null -w '%{http_code}' -H "$G" -H "$HASH" "$B/api/exists?$V")" "401"
 
 echo "== auth throttle (21 bad attempts)"
 pids=(); for _ in $(seq 1 21); do curl -s -o /dev/null -H 'X-Upload-Token: bad' "$B/api/stats" & pids+=($!); done; wait "${pids[@]}"

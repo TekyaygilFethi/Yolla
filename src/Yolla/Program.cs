@@ -4,7 +4,9 @@
 //   GET  /api/config       public: chunk size, whether a token is required, version
 //   GET  /api/stats        file count + total bytes in the target folder
 //   GET  /api/recent       last N uploaded files
-//   GET  /api/exists       does name+size already exist? how many bytes of a partial upload are on disk?
+//   GET  /api/exists       compare SHA-256 and look up the resumable offset
+//   POST/DELETE /api/invite  issue or revoke the current upload-only invitation
+//   GET/PUT /api/text      one temporary text shared between the owner's devices
 //   PUT  /api/upload       one chunk (or the whole file); body is raw bytes, streamed straight to disk
 //   GET  /api/outbox       list the Outbox folder (the only folder that can be read back)
 //   GET  /api/outbox/file  download / preview one Outbox file (range requests supported)
@@ -47,20 +49,25 @@ static bool EnvFlag(string name) => Env(name) is "1" or "true" or "yes";
 static int EnvInt(string name, int fallback, int min = 0) => int.TryParse(Env(name), out var v) && v >= min ? v : fallback;
 
 var inContainer = Env("DOTNET_RUNNING_IN_CONTAINER") is "true";
-var root        = Path.GetFullPath(Env("UPLOAD_DIR") ?? (inContainer ? "/data" : "uploads"));
+var root        = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Env("UPLOAD_DIR") ?? (inContainer ? "/data" : "uploads")));
 var token       = Env("UPLOAD_TOKEN");
 var groupByDate = EnvFlag("GROUP_BY_DATE");
 var chunkMb     = EnvInt("CHUNK_MB", 32, min: 1);
 var maxUploadMb = EnvInt("MAX_UPLOAD_MB", 0);            // 0 = unlimited
 var version     = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "dev";
 var maxBytes    = maxUploadMb > 0 ? maxUploadMb * 1024L * 1024L : long.MaxValue;
+var reserve     = EnvInt("MIN_FREE_MB", 0) * 1024L * 1024L;
+var spaceLock   = new object();
+long pendingWrites = 0;
 
 // The Outbox is the one folder the phone may read: drop files there on the PC, pick them up on the phone.
 // Default: an "Outbox" folder inside the upload folder. SHARE_DIR=off disables the Receive tab entirely.
 var shareCfg = Env("SHARE_DIR");
 var share    = string.Equals(shareCfg, "off", StringComparison.OrdinalIgnoreCase) ? null
-             : Path.GetFullPath(shareCfg ?? Path.Combine(root, "Outbox"));
-var shareInsideRoot = share is not null && share.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+             : Path.TrimEndingDirectorySeparator(Path.GetFullPath(shareCfg ?? Path.Combine(root, "Outbox")));
+if (share is not null && (IsWithin(share, root) || new DirectoryInfo(share).LinkTarget is not null))
+    throw new InvalidOperationException("SHARE_DIR cannot contain the upload folder.");
+var shareInsideRoot = share is not null && IsWithin(root, share);
 var excludeFromUploads = shareInsideRoot ? share : null;
 
 Directory.CreateDirectory(root);
@@ -84,6 +91,8 @@ _ = Task.Run(async () =>
 // brute-forced quickly (a 20+ character random token is out of reach anyway).
 
 var authFailures = 0; var authWindow = DateTime.UtcNow;
+Invitation? invitation = null;
+string sharedText = "";
 app.Use(async (ctx, next) =>
 {
     ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
@@ -91,14 +100,25 @@ app.Use(async (ctx, next) =>
     ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
 
     var path = ctx.Request.Path;
-    if (token is not null && path.StartsWithSegments("/api") && !path.StartsWithSegments("/api/config"))
+    if (path.StartsWithSegments("/api")) ctx.Response.Headers["Cache-Control"] = "no-store";
+    if (token is not null && path.StartsWithSegments("/api") && path != "/api/config")
     {
-        var given = ctx.Request.Headers["X-Upload-Token"].FirstOrDefault()
-                    ?? ctx.Request.Query["token"].FirstOrDefault()
-                    ?? ctx.Request.Cookies["yolla_token"]
-                    ?? "";
-        if (!FixedTimeEquals(given, token))
+        var guestKey = ctx.Request.Headers["X-Yolla-Invite"].FirstOrDefault();
+        var invite = Volatile.Read(ref invitation);
+        if (guestKey is not null && invite is not null && invite.Expires > DateTimeOffset.UtcNow &&
+            FixedTimeEquals(guestKey, invite.Key) &&
+            ((path == "/api/exists" && HttpMethods.IsGet(ctx.Request.Method)) ||
+             (path == "/api/upload" && HttpMethods.IsPut(ctx.Request.Method))))
         {
+            ctx.Items["guest"] = invite;
+        }
+        else
+        {
+            var given = ctx.Request.Headers["X-Upload-Token"].FirstOrDefault()
+                        ?? ctx.Request.Query["token"].FirstOrDefault()
+                        ?? (HttpMethods.IsGet(ctx.Request.Method) ? ctx.Request.Cookies["yolla_token"] : null)
+                        ?? "";
+            if (guestKey is null && FixedTimeEquals(given, token)) { await next(); return; }
             if (DateTime.UtcNow - authWindow > TimeSpan.FromMinutes(1)) { authWindow = DateTime.UtcNow; authFailures = 0; }
             var n = Interlocked.Increment(ref authFailures);
             await Task.Delay(n > 20 ? 5000 : 500, ctx.RequestAborted);
@@ -107,7 +127,6 @@ app.Use(async (ctx, next) =>
             return;
         }
     }
-    if (path.StartsWithSegments("/api")) ctx.Response.Headers["Cache-Control"] = "no-store";
     await next();
 });
 
@@ -125,9 +144,36 @@ app.MapGet("/api/config", () => new
     chunkBytes = (long)chunkMb * 1024 * 1024,
     maxBytes = maxUploadMb > 0 ? maxBytes : 0,
     tokenRequired = token is not null,
+    publicUrl = Env("YOLLA_PUBLIC_URL"),
     groupByDate,
     outbox = share is not null,
     outboxPath = share is null ? null : shareInsideRoot ? Path.GetRelativePath(root, share) : share,
+});
+
+// One link at a time. Keep secrets off disk and out of request URLs.
+app.MapPost("/api/invite", (HttpRequest req) =>
+{
+    if (token is null || !req.Headers.ContainsKey("X-Upload-Token")) return Results.StatusCode(403);
+    var invite = new Invitation(Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(24)),
+        DateTimeOffset.UtcNow.AddHours(1), "Guest-" + Guid.NewGuid().ToString("N")[..12]);
+    Volatile.Write(ref invitation, invite);
+    return Results.Ok(new { key = invite.Key, expires = invite.Expires });
+});
+app.MapDelete("/api/invite", () =>
+{
+    Volatile.Write(ref invitation, null);
+    return Results.NoContent();
+});
+
+app.MapGet("/api/text", () => Results.Ok(new { text = Volatile.Read(ref sharedText) }));
+app.MapPut("/api/text", async (HttpRequest req, CancellationToken ct) =>
+{
+    if (token is null || !req.Headers.ContainsKey("X-Upload-Token")) return Results.StatusCode(403);
+    using var buffer = new MemoryStream();
+    try { await CopyBoundedAsync(req.Body, buffer, 16 * 1024, ct); }
+    catch (InvalidDataException) { return Results.StatusCode(413); }
+    Volatile.Write(ref sharedText, Encoding.UTF8.GetString(buffer.ToArray()));
+    return Results.NoContent();
 });
 
 // Folder statistics are O(files), so cache them briefly — the page asks after every batch.
@@ -135,12 +181,13 @@ var statsCache = new ConcurrentDictionary<string, (DateTime at, int count, long 
 app.MapGet("/api/stats", (string? album) =>
 {
     var dir = AlbumDir(root, album);
+    if (HasLink(root, dir)) return Results.BadRequest();
     if (statsCache.TryGetValue(dir, out var c) && DateTime.UtcNow - c.at < TimeSpan.FromSeconds(10))
-        return Results.Ok(new { c.count, c.bytes });
+        return Results.Ok(new { c.count, c.bytes, freeBytes = FreeBytes(root), reserve });
     long bytes = 0; var count = 0;
     if (Directory.Exists(dir)) foreach (var f in EnumerateUploads(dir, excludeFromUploads)) { count++; bytes += f.Length; }
     statsCache[dir] = (DateTime.UtcNow, count, bytes);
-    return Results.Ok(new { count, bytes });
+    return Results.Ok(new { count, bytes, freeBytes = FreeBytes(root), reserve });
 });
 
 // Files saved by this process, newest first (falls back to the folder listing after a restart).
@@ -148,6 +195,7 @@ var recent = new ConcurrentQueue<RecentItem>();
 app.MapGet("/api/recent", (string? album, int? n) =>
 {
     var dir = AlbumDir(root, album);
+    if (HasLink(root, dir)) return Results.BadRequest();
     var take = Math.Clamp(n ?? 20, 1, 200);
     var prefix = dir == root ? "" : Path.GetRelativePath(root, dir).Replace('\\', '/') + "/";
     var mem = recent.Reverse().Where(r => r.Path.StartsWith(prefix, StringComparison.Ordinal))
@@ -158,54 +206,115 @@ app.MapGet("/api/recent", (string? album, int? n) =>
     return Results.Ok(disk);
 });
 
-// Client asks before uploading: skip if identical name+size exists; resume if a partial exists.
-app.MapGet("/api/exists", (string name, long size, long? mtime, string? album, string? id) =>
+// Each link owns an isolated folder. Validate the whole path before creating anything.
+string? UploadDirectory(HttpRequest req, string? album, long? mtime, string? folder)
 {
-    var dir = TargetDir(root, album, mtime, groupByDate);
-    var final = Path.Combine(dir, SafeName(name));
-    var exists = File.Exists(final) && new FileInfo(final).Length == size;
-    long partial = 0;
-    if (!exists && SafeId(id) is { } sid)
+    var guest = req.HttpContext.Items["guest"] as Invitation;
+    if (mtime is > 253402300799999) return null;
+    var dir = TargetDir(root, guest?.Folder ?? album, mtime, groupByDate);
+    if (!string.IsNullOrEmpty(folder))
     {
-        var part = PartPath(dir, sid);
-        if (File.Exists(part)) partial = new FileInfo(part).Length;
+        var parts = folder.Split('/');
+        if (folder.Length > 1024 || parts.Length > 32) return null;
+        foreach (var part in parts)
+        {
+            if (part.Length == 0 || SafeName(part) != part) return null;
+            dir = Path.Combine(dir, part);
+        }
     }
-    return Results.Ok(new { exists, partial });
+    if (share is not null && IsWithin(share, dir)) return null;
+    return HasLink(root, dir) ? null : dir;
+}
+
+app.MapGet("/api/exists", async (HttpRequest req, string name, long size, long? mtime, string? album,
+    string? folder, string? id, CancellationToken ct) =>
+{
+    var dir = UploadDirectory(req, album, mtime, folder);
+    var hash = req.Headers["X-File-SHA256"].FirstOrDefault()?.ToLowerInvariant();
+    if (size < 0 || dir is null || !ValidHash(hash)) return Results.BadRequest();
+    if (size > maxBytes) return Results.StatusCode(413);
+    var final = Path.Combine(dir, SafeName(name));
+    // A name and size match alone is never enough to skip a file.
+    if (hash is not null)
+    {
+        foreach (var candidate in ExistingCopies(final))
+        {
+            var info = new FileInfo(candidate);
+            if (info.LinkTarget is not null || info.Length != size) continue;
+            await using var stream = info.OpenRead();
+            if (await FileHash(stream, ct) == hash)
+                return Results.Ok(new { exists = true, partial = 0, sha256 = hash });
+        }
+    }
+    long partial = 0;
+    if (SafeId(id) is { } sid)
+    {
+        var part = PartPath(dir, sid, hash);
+        if (File.Exists(part) && new FileInfo(part).LinkTarget is null) partial = new FileInfo(part).Length;
+    }
+    return Results.Ok(new { exists = false, partial });
 });
 
 // One chunk. size+offset+id => chunked/resumable. Without size => whole file in one request (curl-friendly).
-app.MapPut("/api/upload", async (HttpRequest req, string name, long? size, long? offset, string? id, long? mtime, string? album, CancellationToken ct) =>
+app.MapPut("/api/upload", async (HttpRequest req, string name, long? size, long? offset, string? id,
+    long? mtime, string? album, string? folder, CancellationToken ct) =>
 {
     var off = offset ?? 0;
     if (off < 0 || (size is { } s0 && (s0 < 0 || off > s0))) return Results.BadRequest(new { error = "bad offset/size" });
-    if ((size ?? req.ContentLength ?? 0) > maxBytes) return Results.Json(new { error = $"file larger than MAX_UPLOAD_MB ({maxUploadMb} MB)" }, statusCode: StatusCodes.Status413PayloadTooLarge);
+    if ((size ?? req.ContentLength ?? 0) > maxBytes || off > maxBytes) return Results.StatusCode(413);
+    var dir = UploadDirectory(req, album, mtime, folder);
+    var hash = req.Headers["X-File-SHA256"].FirstOrDefault()?.ToLowerInvariant();
+    if (dir is null || !ValidHash(hash) || (req.HttpContext.Items["guest"] is not null && hash is null))
+        return Results.BadRequest();
+    var sid = SafeId(id) ?? Guid.NewGuid().ToString("N");
+    var part = PartPath(dir, sid, hash);
+    if (new FileInfo(part).LinkTarget is not null) return Results.BadRequest();
 
-    var dir = TargetDir(root, album, mtime, groupByDate);
-    Directory.CreateDirectory(dir);
-    var sid  = SafeId(id) ?? Guid.NewGuid().ToString("N");
-    var part = PartPath(dir, sid);
+    // Account for concurrent writes. Other processes may still consume disk space.
+    var allowance = maxBytes - off;
+    long reserved = 0;
+    if (reserve > 0)
+    {
+        lock (spaceLock)
+        {
+            var available = (FreeBytes(root) ?? 0) - reserve - pendingWrites;
+            if (available < 0 || (size - off ?? req.ContentLength ?? 0) > available)
+                return Results.StatusCode(507);
+            allowance = Math.Min(allowance, available);
+            reserved = Math.Min(req.ContentLength ?? allowance, allowance);
+            pendingWrites += reserved;
+        }
+    }
 
     long received;
+    string? actual = null;
     try
     {
-        await using (var fs = new FileStream(part, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 1 << 20, useAsync: true))
+        Directory.CreateDirectory(dir);
+        await using var fs = new FileStream(part, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1 << 16, useAsync: true);
+        if (fs.Length != off)
+            return Results.Json(new { error = "offset mismatch", received = fs.Length }, statusCode: StatusCodes.Status409Conflict);
+        fs.Seek(off, SeekOrigin.Begin);
+        await CopyBoundedAsync(req.Body, fs, allowance, ct);
+        received = fs.Length;
+        if (hash is not null && (size is null || received == size))
         {
-            if (fs.Length != off)
-                return Results.Json(new { error = "offset mismatch", received = fs.Length }, statusCode: StatusCodes.Status409Conflict);
-            fs.Seek(off, SeekOrigin.Begin);
-            await CopyBoundedAsync(req.Body, fs, maxBytes - off, ct);
-            received = fs.Length;
+            fs.Position = 0;
+            actual = await FileHash(fs, ct);
         }
     }
     catch (OperationCanceledException)
     {
-        // Client went away mid-chunk. Keep what we have; the client will resume from `partial`.
         return Results.StatusCode(499);
     }
     catch (InvalidDataException)
     {
         File.Delete(part);
-        return Results.Json(new { error = $"file larger than MAX_UPLOAD_MB ({maxUploadMb} MB)" }, statusCode: StatusCodes.Status413PayloadTooLarge);
+        return Results.StatusCode(allowance < maxBytes - off ? 507 : 413);
+    }
+    finally
+    {
+        if (reserved > 0) lock (spaceLock) pendingWrites -= reserved;
     }
 
     if (size is { } total && received > total)
@@ -215,6 +324,12 @@ app.MapPut("/api/upload", async (HttpRequest req, string name, long? size, long?
     }
     if (size is { } t && received < t)
         return Results.Ok(new { done = false, received });
+
+    if (hash != actual)
+    {
+        File.Delete(part);
+        return Results.Json(new { error = "SHA-256 mismatch" }, statusCode: 422);
+    }
 
     // Complete: move into place under a unique name (retry if two same-named files finish at once),
     // then restore the original timestamp.
@@ -235,7 +350,7 @@ app.MapPut("/api/upload", async (HttpRequest req, string name, long? size, long?
     while (recent.Count > 500) recent.TryDequeue(out _);
     statsCache.Clear();
     app.Logger.LogInformation("saved {File} ({Bytes:N0} bytes)", rel, received);
-    return Results.Ok(new { done = true, received, saved = rel });
+    return Results.Ok(new { done = true, received, saved = rel, sha256 = actual });
 });
 
 // ---- Outbox (PC -> phone) ------------------------------------------------------------------
@@ -248,20 +363,23 @@ app.MapGet("/api/outbox", (string? path) =>
     var dir = ResolveInside(share, path);
     if (dir is null || !Directory.Exists(dir)) return Results.NotFound(new { error = "no such folder" });
     var di = new DirectoryInfo(dir);
-    var folders = di.EnumerateDirectories().Where(d => !d.Name.StartsWith('.')).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+    var folders = di.EnumerateDirectories().Where(d => !d.Name.StartsWith('.') && d.LinkTarget is null).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
         .Select(d => new { name = d.Name, dir = true, bytes = 0L, modified = d.LastWriteTimeUtc });
-    var files = di.EnumerateFiles().Where(f => !f.Name.StartsWith('.') && !f.Name.EndsWith(".part")).OrderByDescending(f => f.LastWriteTimeUtc)
+    var files = di.EnumerateFiles().Where(f => !f.Name.StartsWith('.') && !f.Name.EndsWith(".part") && f.LinkTarget is null).OrderByDescending(f => f.LastWriteTimeUtc)
         .Select(f => new { name = f.Name, dir = false, bytes = f.Length, modified = f.LastWriteTimeUtc });
     return Results.Ok(new { path = Path.GetRelativePath(share, dir) is "." ? "" : Path.GetRelativePath(share, dir).Replace('\\', '/'), items = folders.Concat(files) });
 });
 
-app.MapGet("/api/outbox/file", (string path, bool? dl) =>
+app.MapGet("/api/outbox/file", (HttpResponse response, string path, bool? dl) =>
 {
     if (share is null) return Results.NotFound();
     var file = ResolveInside(share, path);
     if (file is null || !File.Exists(file) || Path.GetFileName(file).StartsWith('.')) return Results.NotFound();
     var type = mime.TryGetContentType(file, out var t) ? t : "application/octet-stream";
-    return Results.File(file, type, dl is true ? Path.GetFileName(file) : null, enableRangeProcessing: true);
+    response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'; img-src 'self'; media-src 'self'";
+    var inline = (type.StartsWith("image/") && type != "image/svg+xml") || type.StartsWith("video/") ||
+                 type.StartsWith("audio/") || type is "application/pdf" or "text/plain";
+    return Results.File(file, type, dl is true || !inline ? Path.GetFileName(file) : null, enableRangeProcessing: true);
 });
 
 // Streams the ZIP straight to the response; nothing is buffered. Folders are included recursively.
@@ -274,7 +392,7 @@ app.MapGet("/api/outbox/zip", async (HttpContext ctx, string[] p) =>
         var full = ResolveInside(share, raw);
         if (full is null) continue;
         if (File.Exists(full)) files.Add(full);
-        else if (Directory.Exists(full)) files.AddRange(Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories));
+        else if (Directory.Exists(full)) files.AddRange(VisibleFiles(full));
     }
     files = files.Where(f => !Path.GetFileName(f).StartsWith('.') && !f.EndsWith(".part")).Distinct().ToList();
     if (files.Count == 0) { ctx.Response.StatusCode = 404; return; }
@@ -337,13 +455,64 @@ static string? ResolveInside(string baseDir, string? rel)
 {
     rel = (rel ?? "").Replace('\\', '/').Trim('/');
     if (rel.Length == 0) return baseDir;
+    if (rel.Split('/').Any(s => s.StartsWith('.') || s.Contains(':') || s.EndsWith(".part"))) return null;
     var full = Path.GetFullPath(Path.Combine(baseDir, rel));
-    return full == baseDir || full.StartsWith(baseDir + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? full : null;
+    return full.StartsWith(baseDir + Path.DirectorySeparatorChar, StringComparison.Ordinal) && !HasLink(baseDir, full) ? full : null;
+}
+
+static IEnumerable<string> VisibleFiles(string dir)
+{
+    foreach (var item in new DirectoryInfo(dir).EnumerateFileSystemInfos())
+    {
+        if (item.Name.StartsWith('.') || item.LinkTarget is not null || item.Name.EndsWith(".part")) continue;
+        if (item is DirectoryInfo)
+        {
+            foreach (var child in VisibleFiles(item.FullName)) yield return child;
+        }
+        else yield return item.FullName;
+    }
 }
 
 static string? SafeId(string? id) => id is not null && Regex.IsMatch(id, "^[A-Za-z0-9]{1,40}$") ? id : null;
 
-static string PartPath(string dir, string id) => Path.Combine(dir, $".yolla-{id}.part");
+static string PartPath(string dir, string id, string? hash) =>
+    Path.Combine(dir, hash is null ? $".yolla-{id}.part" : $".yolla-{id}-{hash}.part");
+
+static bool ValidHash(string? hash) => hash is null || (hash.Length == 64 && hash.All(char.IsAsciiHexDigit));
+static async Task<string> FileHash(Stream stream, CancellationToken ct) =>
+    Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct));
+
+static long? FreeBytes(string root)
+{
+    try { return new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(root)! : root).AvailableFreeSpace; }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+}
+
+static bool IsWithin(string parent, string path) =>
+    path.Equals(parent, StringComparison.OrdinalIgnoreCase) ||
+    path.StartsWith(Path.TrimEndingDirectorySeparator(parent) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+static bool HasLink(string root, string path)
+{
+    for (var current = path; current != root; current = Path.GetDirectoryName(current)!)
+        if (current is null || new FileInfo(current).LinkTarget is not null || new DirectoryInfo(current).LinkTarget is not null) return true;
+    return false;
+}
+
+static IEnumerable<string> ExistingCopies(string final)
+{
+    if (!File.Exists(final)) yield break;
+    yield return final;
+    var stem = Path.GetFileNameWithoutExtension(final);
+    var ext = Path.GetExtension(final);
+    var dir = Path.GetDirectoryName(final)!;
+    for (var i = 1; ; i++)
+    {
+        var copy = Path.Combine(dir, $"{stem} ({i}){ext}");
+        if (!File.Exists(copy)) yield break;
+        yield return copy;
+    }
+}
 
 static string AlbumDir(string root, string? album)
 {
@@ -376,7 +545,7 @@ static string UniquePath(string dir, string name)
 }
 
 static IEnumerable<FileInfo> EnumerateUploads(string dir, string? exclude) =>
-    new DirectoryInfo(dir).EnumerateFiles("*", SearchOption.AllDirectories)
+    new DirectoryInfo(dir).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
         .Where(f => !f.Name.EndsWith(".part") && (exclude is null || !f.FullName.StartsWith(exclude + Path.DirectorySeparatorChar, StringComparison.Ordinal)));
 
 static void CleanupStaleParts(string root, TimeSpan olderThan)
@@ -384,10 +553,11 @@ static void CleanupStaleParts(string root, TimeSpan olderThan)
     try
     {
         var cutoff = DateTime.UtcNow - olderThan;
-        foreach (var f in new DirectoryInfo(root).EnumerateFiles(".yolla-*.part", SearchOption.AllDirectories))
+        foreach (var f in new DirectoryInfo(root).EnumerateFiles(".yolla-*.part", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
             if (f.LastWriteTimeUtc < cutoff) { try { f.Delete(); } catch { } }
     }
     catch { }
 }
 
+record Invitation(string Key, DateTimeOffset Expires, string Folder);
 record RecentItem(string Path, long Bytes, DateTime At);
