@@ -11,6 +11,10 @@
 #
 # By default the prebuilt image is pulled. To build from source instead:  docker compose build && docker compose up -d
 
+networks:
+  default:
+    name: yolla-network
+
 services:
   yolla:
     image: ${YOLLA_IMAGE:-ghcr.io/tekyaygilfethi/yolla:latest}
@@ -27,13 +31,18 @@ services:
       - GROUP_BY_DATE=${GROUP_BY_DATE:-false}
       - CHUNK_MB=${CHUNK_MB:-32}
       - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-0}
+      - MIN_FREE_MB=${MIN_FREE_MB:-0}
+      - YOLLA_PUBLIC_URL=${YOLLA_PUBLIC_URL:-}
       - SHARE_DIR=${SHARE_DIR:-/data/Outbox}
     restart: unless-stopped
 
   cloudflared:
     image: cloudflare/cloudflared:latest
     profiles: ["cloudflare"]
-    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    container_name: yolla-cloudflared
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:-}
     depends_on: [yolla]
     restart: unless-stopped
 

@@ -5,6 +5,8 @@
 docs/
 scripts/
 uploads/
+TestResults/
+brag-output/
 *.md
 .env
 .env.*
