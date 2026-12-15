@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+- Add confirmed single and multiple file moves to local trash under My files. Only a configured, verified Cloudflare Access owner can move files. The feature is disabled by default.
+
 ## 1.2.0
 
 - Add an optional My files tab for password holders to browse, preview and download uploads from any device. Set `MY_FILES=true` with `UPLOAD_TOKEN` to enable it. Receive still reads from Outbox. Guest invitations remain upload-only.

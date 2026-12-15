@@ -242,6 +242,9 @@
   dialog h2 { margin: 0 0 10px; font-size: 17px; }
   dialog .close { float: right; }
   dialog input, textarea { width: 100%; margin: 10px 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface-2); color: inherit; font: inherit; }
+  #btnTrash { color: var(--err); }
+  #trashList { max-height: 30vh; overflow: auto; overflow-wrap: anywhere; padding-inline-start: 22px; }
+  #trashConfirm { color: white; background: #b42332; }
   dialog canvas { width: min(196px, 100%); display: block; margin: auto; image-rendering: pixelated; }
   dialog .note { margin: 8px 0; }
   .actionbar { flex-wrap: wrap; }
@@ -388,11 +391,22 @@
     <div class="actionbar hidden" id="actionbar">
       <span class="count num" id="selCount"></span>
       <span class="grow" style="flex:1"></span>
+      <button class="btn outline sm hidden" id="btnTrash" data-i18n="trash"></button>
       <button class="btn outline sm hidden" id="btnPreview"><svg class="i"><use href="#i-eye"/></svg><span data-i18n="preview"></span></button>
       <button class="btn outline sm" id="btnDownload"><svg class="i"><use href="#i-down"/></svg><span data-i18n="download"></span></button>
       <button class="btn primary sm hidden" id="btnShare"><svg class="i"><use href="#i-share"/></svg><span data-i18n="save"></span></button>
     </div>
   </section>
+
+  <dialog id="trashDialog" aria-labelledby="trashTitle">
+    <h2 id="trashTitle"></h2>
+    <p class="note" data-i18n="trashHint"></p>
+    <ul id="trashList"></ul>
+    <div class="minor">
+      <button class="btn outline sm" id="trashCancel" autofocus data-i18n="cancel"></button>
+      <button class="btn sm" id="trashConfirm" data-i18n="toTrash"></button>
+    </div>
+  </dialog>
 
   <dialog id="connection">
     <form method="dialog"><button class="icon-btn close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></form>
@@ -451,6 +465,9 @@ const I18N = {
     recent: 'Recent uploads', left: 'left', resumed: 'resuming', noServer: "Can't reach the server", needToken: 'token required', wrongToken: 'wrong token',
     failedList: 'Failed: ', empty: 'Nothing yet.',
     vidNote: 'iOS may have converted these videos before upload. For originals, export unmodified files first.',
+    trash: 'Delete', trashTitle: 'Move selected files to trash ({n})?', toTrash: 'Move to trash',
+    trashHint: 'This removes them from all devices. Recover them on the PC from .yolla-trash in the upload folder.',
+    trashed: 'Moved to trash', trashFailed: 'Could not move',
     myFiles: 'My files', uploadsMeta: 'Uploads from all devices', noUploads: 'No uploads here yet', uploadHint: 'Use Send on your phone, then refresh this list.',
     outboxMeta: 'Files from the PC’s Outbox', refresh: 'refresh', selectAll: 'Select all', clearSel: 'Clear',
     emptyTitle: 'Outbox is empty', emptyText: 'On the computer, put files into the {path} folder and they appear here.',
@@ -482,6 +499,9 @@ const I18N = {
     recent: 'Son yüklenenler', left: 'kaldı', resumed: 'devam', noServer: 'Sunucuya ulaşılamıyor', needToken: 'şifre gerekli', wrongToken: 'şifre yanlış',
     failedList: 'Hatalı: ', empty: 'Henüz yok.',
     vidNote: 'iOS videoları yüklemeden önce dönüştürmüş olabilir. Orijinalleri için önce değiştirilmemiş özgünleri dışa aktar.',
+    trash: 'Sil', trashTitle: '{n} dosya çöp kutusuna taşınsın mı?', toTrash: 'Çöpe taşı',
+    trashHint: 'Dosyalar tüm cihazlarda listeden kalkar. PC’de yükleme klasörünün içindeki .yolla-trash klasöründen geri alabilirsin.',
+    trashed: 'Çöpe taşınan', trashFailed: 'Taşınamayan',
     myFiles: 'Dosyalarım', uploadsMeta: 'Tüm cihazlardan yüklenenler', noUploads: 'Henüz dosya yok', uploadHint: 'Telefonunda Gönder’i kullan, sonra bu listeyi yenile.',
     outboxMeta: 'PC’deki Outbox klasöründeki dosyalar', refresh: 'yenile', selectAll: 'Tümünü seç', clearSel: 'Temizle',
     emptyTitle: 'Giden kutusu boş', emptyText: 'Bilgisayarda dosyaları {path} klasörüne koy, burada görünsün.',
@@ -830,6 +850,7 @@ async function loadOutbox(path) {
   try {
     const j = await api(view.api + '?path=' + encodeURIComponent(path || ''));
     if (view !== ob || request !== view.request) return;
+    ob.canTrash = ob.uploads && j.canTrash === true;
     ob.cache.clear();
     ob.path = j.path || ''; ob.items = j.items || []; ob.sel.clear(); if (!ob.uploads) localStorage.setItem('yolla_obpath', ob.path);
     renderOutbox();
@@ -882,6 +903,7 @@ function renderOutbox() {
   bar.classList.toggle('hidden', n === 0);
   $('#selCount').textContent = `${n} ${t('selected')}`;
   const one = n === 1 ? ob.items.find(x => x.name === [...ob.sel][0]) : null;
+  $('#btnTrash').classList.toggle('hidden', !ob.canTrash || !n);
   $('#btnPreview').classList.toggle('hidden', !(one && kind(one.name) !== 'file'));   // images, videos, PDFs and text open in the browser
   $('#btnShare').classList.toggle('hidden', !canShareFiles);
   $('#btnShare span').textContent = isIOS ? t('saveTo') : t('shareBtn');
@@ -890,6 +912,42 @@ const rel = name => ob.path ? ob.path + '/' + name : name;
 $('#obRefresh').onclick = e => { e.preventDefault(); loadOutbox(ob.path); };
 $('#obSelectAll').onclick = () => { const files = ob.items.filter(x => !x.dir); if (ob.sel.size === files.length) ob.sel.clear(); else files.forEach(f => ob.sel.add(f.name)); renderOutbox(); };
 $('#btnPreview').onclick = () => { const name = [...ob.sel][0]; window.open(ob.api + '/file?path=' + encodeURIComponent(rel(name)), '_blank'); };
+const trashDialog = $('#trashDialog');
+$('#trashCancel').onclick = () => trashDialog.close();
+$('#btnTrash').onclick = () => {
+  if (!ob.canTrash || !ob.sel.size) return;
+  const view = ob, paths = [...ob.sel].map(rel);
+  $('#trashTitle').textContent = t('trashTitle').replace('{n}', paths.length);
+  $('#trashList').replaceChildren(...paths.map(path => {
+    const li = document.createElement('li'); li.textContent = path; return li;
+  }));
+  const confirm = $('#trashConfirm'), cancel = $('#trashCancel');
+  trashDialog.oncancel = e => { if (confirm.disabled) e.preventDefault(); };
+  confirm.onclick = async () => {
+    if (view !== ob || confirm.disabled) return;
+    confirm.disabled = cancel.disabled = true;
+    let done = 0;
+    try {
+      for (const path of paths) {
+        const r = await fetch('api/files/trash?path=' + encodeURIComponent(path),
+          { method: 'POST', headers: hdrs(), redirect: 'error' });
+        if (r.status === 204) done++;
+        else if (r.status !== 404 && r.status !== 409) break;
+        confirm.textContent = (done + ' / ' + paths.length);
+      }
+    } catch { /* Stop on connection loss and refresh the server's list. */ }
+    finally {
+      confirm.disabled = cancel.disabled = false;
+      confirm.textContent = t('toTrash');
+      trashDialog.close();
+      $('#trashList').replaceChildren();
+      if (view === ob) await loadOutbox(view.path);
+      loadStats();
+      toast(t('trashed') + ' ' + done + (done < paths.length ? ' · ' + t('trashFailed') + ' ' + (paths.length - done) : ''));
+    }
+  };
+  trashDialog.showModal();
+};
 $('#btnDownload').onclick = () => {
   const names = [...ob.sel]; if (!names.length) return;
   const a = document.createElement('a');

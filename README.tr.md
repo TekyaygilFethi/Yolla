@@ -27,7 +27,7 @@ Yolla, kapsamı bilinçli olarak dar tutulmuş küçük bir kişisel araçtır. 
 - **İki yönde aktarım yaparsınız.** Yolla adresine ulaşabilen ve erişim şifresiyle giriş yapabilen cihazlar dosya yükleyebilir, `Outbox` klasörüne koyduğunuz dosyaları indirebilir.
 - **Ev dışından da erişebilirsiniz.** Bir tünel veya kendi HTTPS reverse proxy'nizle dışarıdan erişimi yapılandırabilirsiniz. Sunucunun açık, disk alanının yeterli ve adresin gönderen cihazdan erişilebilir olması gerekir.
 - **Elinizdeki depolama alanını kullanırsınız.** Örneğin tatil fotoğraflarını ek bir bulut depolama aboneliği almadan kendi diskinize aktarabilirsiniz. Depolama, bağlantı ve varsa sunucu ya da tünel hizmetinin maliyeti seçtiğiniz kuruluma bağlıdır.
-- **Kurulum küçük kalır.** Tek C# dosyası web sayfasını sunar. İki yerel JavaScript dosyası SHA-256 hesabını ve QR kodunu üretir. Docker veya .NET 10 yeterlidir. Ayrı veritabanı, üçüncü taraf uygulama paketi veya analiz aracı gerekmez.
+- **Kurulum küçük kalır.** Tek C# dosyası web sayfasını sunar. İki yerel JavaScript dosyası SHA-256 hesabını ve QR kodunu üretir. Docker veya .NET 10 yeterlidir. Veritabanı ve analiz aracı yoktur. Cloudflare imza kontrolü Microsoft IdentityModel kullanır.
 - **Kodu inceleyip değiştirebilirsiniz.** Yolla, MIT lisansıyla ücretsiz ve açık kaynak olarak sunulur. Kodu okuyabilir, kendi ihtiyacınıza göre uyarlayabilir veya katkıda bulunabilirsiniz.
 
 ## Hangi ihtiyaçlara uygun?
@@ -135,6 +135,18 @@ Compose kullanacaksanız: `git clone`, ardından `cp .env.example .env`, dosyay�
 4. **Alt klasör** kutusu isteğe bağlıdır; `Tatil2026` yazarsanız o aktarım aynı adlı bir alt klasöre gider.
 5. Dosyanın yanında **Doğrulandı** veya **zaten vardı** yazana kadar sayfayı açık tutun. Bağlantı koparsa aynı hedefi ve dosyaları tekrar seçin. Büyük videolarda yükleme öncesi SHA-256 hesabı nedeniyle okuma aşaması zaman alabilir.
 6. Bilgisayardaki `Outbox` klasörüne koyduğunuz dosyaları **Al** sekmesinden indirin. Birden fazla dosya seçerseniz ZIP indirilir. **Önizlemeler** seçeneği ekranda görünen ve 4 MiB'ı aşmayan JPEG, PNG, WebP ve AVIF dosyalarını tarayıcıya indirir.
+
+### Dosyalarım’dan silme
+
+Docker Compose ile `MY_FILES=true`, `UPLOAD_TOKEN` ve aşağıdaki üç ayarı tanımlayın. Cloudflare Access uygulaması tüm alan adını korumalıdır. [Uygulama kimliğini ve imza doğrulamasını inceleyin](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).
+
+- `OWNER_EMAIL` silmeye yetkili tek e-posta adresidir.
+- `ACCESS_TEAM` takım alan adının ilk kısmıdır. Örneğin `ornek.cloudflareaccess.com` için `ornek` yazın.
+- `ACCESS_AUD` Yolla’nın Cloudflare Access uygulamasındaki AUD değeridir.
+
+Cloudflare üzerinden kendi e-postanızla giriş yapın. **Dosyalarım** altında bir veya birkaç dosyayı seçin. **Sil** düğmesiyle listeyi açıp **Çöpe taşı** ile onaylayın. Dosyalar PC’de yükleme klasörünün içindeki `.yolla-trash` altında ayrı dizinlere taşınır. Geri almak için dosyayı PC’de eski yerine taşıyın. Otomatik boşaltma yoktur. Çöp kutusu diskte yer kaplar.
+
+Yerel bağlantıda, misafir davetinde ve **Al** sekmesinde silme kapalıdır. Aynı Yolla şifresini bilen diğer kullanıcılar tüm yüklemeleri, Outbox’ı ve ortak metni görebilir, davet oluşturabilir. Yalnızca yükleme için kişinin kendi adresini Access’e ekleyip bir saatlik davet paylaşın.
 
 ### Başka bir cihaz bağlama
 

@@ -27,7 +27,7 @@ Yolla is a small personal tool with a deliberately narrow scope. Its aim is not 
 - **Transfer in both directions.** Devices that can reach your Yolla address and authenticate can upload files and download the files you place in `Outbox`.
 - **Reach your server while away.** Configure a tunnel or your own HTTPS reverse proxy to use Yolla outside your local network. Your server must stay running, have enough disk space and be reachable from the sending device.
 - **Use storage you already have.** You can move a batch of travel photos to your own disk without buying an additional cloud storage subscription. Storage, connectivity and any hosting or tunnel costs depend on your setup.
-- **Keep the setup small.** One C# file serves the page. Two local scripts handle SHA-256 and QR codes. Yolla runs on Docker or .NET 10 with no database, third-party application packages, remote scripts or analytics.
+- **Keep the setup small.** One C# file serves the page. Two local scripts handle SHA-256 and QR codes. Yolla runs on Docker or .NET 10 without a database, remote scripts or analytics. Microsoft IdentityModel validates Cloudflare signatures.
 - **Inspect and adapt it.** Yolla is free software under the MIT licence. Read the code, modify it for your needs or contribute a change.
 
 ## When it fits
@@ -131,6 +131,14 @@ Windows paths go with forward slashes: `-v "C:/Users/you/Pictures/Yolla:/data"`.
 4. **Subfolder** is optional; `Holiday2026` puts this batch in a subfolder of that name.
 5. Keep the page open until you see **Verified** or **already there**. After a disconnect, select the same files and destination again to resume. Computing the hash reads each file before the upload, including large videos.
 6. **Receive** lists files placed in `Outbox`. Select one to download, or several for a ZIP. Optional **Thumbnails** loads visible JPEG, PNG, WebP and AVIF files up to 4 MiB each. The browser receives the whole image.
+
+### Owner-only trash
+
+For Docker Compose, enable `MY_FILES=true`, set `UPLOAD_TOKEN` and protect the entire hostname with Cloudflare Access. Set `OWNER_EMAIL` to one email address, `ACCESS_TEAM` to the team subdomain (for example, `example` for `example.cloudflareaccess.com`) and `ACCESS_AUD` to the Yolla application's [Access audience](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).
+
+Sign in through Access with the owner email. Select files under **My files**, choose **Delete**, review the list and confirm **Move to trash**. Each file moves to a unique directory under `.yolla-trash` in the upload folder, preserving its relative path. Restore it manually on the PC. There is no automatic purge and the files still occupy disk space.
+
+Direct local connections, invitations and Receive do not offer deletion. Other password holders can browse all uploads, read Outbox and shared text and create invitations. For upload-only access, allow the person's own email in Access and send a one-hour invitation.
 
 ### Connect another device
 

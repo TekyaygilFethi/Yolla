@@ -28,6 +28,7 @@ Guests send `X-Yolla-Invite` instead of the owner token. Only the upload and exi
 | GET | `/api/recent` | `album?`, `n?` | latest uploads `[ { name, bytes, modified } ]` |
 | GET | `/api/exists` | `name`, `size`, `mtime?`, `album?`, `folder?`, `id?` | `{ exists, partial, sha256? }` |
 | PUT | `/api/upload` | `name`, `size?`, `offset?`, `id?`, `mtime?`, `album?`, `folder?` | `{ done, received, saved?, sha256? }` and raw request body |
+| POST | `/api/files/trash` | `path` | One visible file under My files. Requires `X-Upload-Token` and verified Cloudflare owner assertion. 204 on move, 403 on owner mismatch, 404 for unavailable paths, 409 if the move fails. |
 | GET | `/api/outbox` | `path?` | `{ path, items: [ { name, dir, bytes, modified } ] }` — the Outbox only |
 | GET | `/api/outbox/file` | `path`, `dl?` | the file (range requests supported; `dl=true` forces a download) |
 | GET | `/api/outbox/zip` | `p` (repeat) | streamed ZIP of the given files/folders |
@@ -53,7 +54,7 @@ curl -f -H "$auth" -H "$hash" "http://localhost:8080/api/exists?$q"
 - Names are reduced to their last path segment and stripped of characters Windows rejects (`<>:"/\|?*` and control characters), because the target is usually a Windows bind mount.
 - Existing files are never overwritten; collisions get ` (1)`, ` (2)`, …
 - The optional `folder` value holds the relative directory without the filename, with up to 32 slash-separated components and 1024 characters. Invalid segments are rejected. Upload destinations cannot point into the Outbox or traverse symbolic links.
-- `MY_FILES=true` with a configured `UPLOAD_TOKEN` enables `/api/files`, `/api/files/file` and `/api/files/zip` for password holders. They use the same parameters as the Outbox endpoints and read from the upload directory, including existing files and guest folders. Paths cannot enter the configured Outbox. Both views skip hidden entries, partial uploads and symbolic links. `SHARE_DIR=off` disables Outbox independently.
+- `MY_FILES=true` with a configured `UPLOAD_TOKEN` enables `/api/files`, `/api/files/file` and `/api/files/zip` for password holders. The listing includes `canTrash` for the current identity. The client confirms a selection, then moves each file individually. A partial failure leaves completed moves in `.yolla-trash` and refreshes the listing. The download endpoints use the same parameters as the Outbox endpoints and read from the upload directory, including existing files and guest folders. Paths cannot enter the configured Outbox. Both views skip hidden entries, partial uploads and symbolic links. `SHARE_DIR=off` disables Outbox independently.
 - The token is compared in constant time; failed attempts are slowed down and, after 20 in a minute, answered with `429`.
 - Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; API responses are `Cache-Control: no-store`.
 - `MAX_UPLOAD_MB` (optional) rejects files above a size you choose with `413`, both on the declared size and while streaming.
