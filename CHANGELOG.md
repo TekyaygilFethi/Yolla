@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- Add an optional My files tab for password holders to browse, preview and download uploads from any device. Set `MY_FILES=true` with `UPLOAD_TOKEN` to enable it. Receive still reads from Outbox. Guest invitations remain upload-only.
+
 ## 1.1.0
 
 - Verify browser uploads using SHA-256 and check content before skipping a duplicate.

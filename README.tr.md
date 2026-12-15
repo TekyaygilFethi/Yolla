@@ -43,6 +43,7 @@ Aktarımları siz başlatırsınız. Otomatik arka plan yedeklemesi, senkronize 
 - Her dosyayı 32 MB'lık parçalar hâlinde doğrudan diske yazar. Bağlantı koparsa en fazla bir parça kaybedersiniz; aynı dosyaları yeniden seçtiğinizde kaldığı bayttan devam eder.
 - Dosyayı kaydetmeden önce tarayıcıdaki ve diskteki SHA-256 değerlerini karşılaştırır. Adı, boyutu ve içeriği eşleşen dosyayı atlar. İçerik farklıysa `IMG_0001 (1).JPG` gibi bir ad kullanır. Yeniden gönderimde numaralı kopyaları da kontrol eder.
 - Dosya sistemi desteklediğinde tarayıcının ilettiği son değiştirilme tarihini korur. İsteğe bağlı `YYYY/YYYY-AA/` alt klasörleri bu tarihe göre oluşturulur; uygulama EXIF içinden çekim tarihi okumaz.
+- **Dosyalarım** sekmesinde bütün cihazlardan gelen dosyaları ve misafir klasörlerini görebilirsiniz. `MY_FILES=true` ayarını açın ve `UPLOAD_TOKEN` ile bir şifre belirleyin. Bilgisayarınızda şifreyle giriş yapın, **Dosyalarım** sekmesinde **yenile** seçeneğine basın ve dosyanızı seçip indirin. Birden fazla dosya ZIP olarak indirilir. Misafir davetiyle bu sekmeye erişilemez.
 - **Al** sekmesi: bilgisayarda `Outbox` klasörüne koyduğunuz dosyalar telefonda listelenir. Tek dosyayı indirebilir, birkaçını seçip ZIP olarak alabilir, iPhone'da *Fotoğraflara Kaydet* ile doğrudan galeriye aktarabilirsiniz.
 - Destekleyen tarayıcılarda alt klasör yapısını koruyarak klasör yükleyebilirsiniz. Boş klasörler gönderilmez. Masaüstünde sürükle-bırak ve yapıştırma desteği vardır. Açık ve koyu tema, Türkçe ve İngilizce arayüz seçenekleri bulunur.
 - İsteğe bağlı erişim şifresi, dosya boyutu sınırı ve her aktarım için ayrı alt klasör.
@@ -179,7 +180,8 @@ Tüm ayarlar ortam değişkenidir. Script bunları sizin için `.env` dosyasına
 | `MAX_UPLOAD_MB` | `0` (sınırsız) | Dosya başına üst sınır (MiB). |
 | `MIN_FREE_MB` | `0` (kapalı) | Hedef diskte boş bırakılacak alan (MiB). Yer yetersizse HTTP 507 döner. |
 | `YOLLA_PUBLIC_URL` | boş | QR ve davetler için varsa alt yolu da içeren güvenilir adres. Şifre eklemeyin. |
-| `SHARE_DIR` | `<UPLOAD_DIR>/Outbox` | Telefonun okuyabildiği tek klasör (Al sekmesi). `off` verilirse kapanır. |
+| `MY_FILES` | `false` | Şifreyi bilen herkes yükleme klasöründeki eski ve yeni dosyaları görebilir ve indirebilir. Yolla için ayrı bir klasör kullanın. `UPLOAD_TOKEN` gereklidir. |
+| `SHARE_DIR` | `<UPLOAD_DIR>/Outbox` | Al sekmesinin gösterdiği klasör. `off` verilirse kapanır. |
 | `ASPNETCORE_HTTP_PORTS` | `8080` | Konteynerin içindeki port. |
 
 Compose kullanıyorsanız ek olarak `YOLLA_DIR`, `YOLLA_PORT`, `YOLLA_BIND` (yerel proxy arkasında `127.0.0.1`), `YOLLA_IMAGE`, `PUID`/`PGID` ve `COMPOSE_PROFILES=quick|cloudflare|ngrok` değişkenleri de vardır; [.env.example](.env.example) dosyasına bakın.

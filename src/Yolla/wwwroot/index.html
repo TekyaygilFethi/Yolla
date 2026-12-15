@@ -97,13 +97,18 @@
   .lang button.on { background: var(--surface-2); color: var(--text); }
 
   /* ------------------------------------------------------------------ tabs */
-  .tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; background: var(--surface-2); border-radius: 12px; padding: 4px; margin: 0 0 14px; }
+  .tabs { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface-2); border-radius: 12px; padding: 4px; margin: 0 0 14px; }
   .tabs .ind { position: absolute; top: 4px; left: 4px; width: calc(50% - 4px); height: calc(100% - 8px); background: var(--surface); border-radius: 9px; box-shadow: 0 1px 2px rgba(0,0,0,.08); transition: transform .28s var(--ease); }
   .tabs button { position: relative; z-index: 1; border: 0; background: transparent; padding: 9px; border-radius: 9px; font-weight: 600; font-size: 14.5px; color: var(--text-3); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: color .2s var(--ease); }
   .tabs button.on { color: var(--text); }
   .tabs[data-tab="receive"] .ind { transform: translateX(100%); }
-  .tabs.single { grid-template-columns: 1fr; }
-  .tabs.single .ind { width: calc(100% - 8px); }
+  .tabs.three .ind { width: calc((100% - 8px) / 3); }
+  .tabs[data-tab="files"] .ind { transform: translateX(100%); }
+  .tabs.three[data-tab="receive"] .ind { transform: translateX(200%); }
+  @media (max-width: 440px) {
+    .tabs.three button { font-size: 13px; padding-inline: 2px; gap: 4px; }
+    .tabs.three svg { display: none; }
+  }
 
   /* ------------------------------------------------------------------ cards & panels */
   .panel { animation: rise .32s var(--ease) both; }
@@ -306,9 +311,10 @@
     <button class="btn primary" id="saveToken" data-i18n="save"></button>
   </div>
 
-  <nav class="tabs" id="tabs" data-tab="send">
+  <nav class="tabs hidden" id="tabs" data-tab="send">
     <div class="ind"></div>
     <button id="tabSend" class="on"><svg class="i"><use href="#i-up"/></svg><span data-i18n="send"></span></button>
+    <button id="tabFiles" class="hidden"><svg class="i"><use href="#i-folder"/></svg><span data-i18n="myFiles"></span></button>
     <button id="tabReceive"><svg class="i"><use href="#i-down"/></svg><span data-i18n="receive"></span></button>
   </nav>
 
@@ -445,7 +451,8 @@ const I18N = {
     recent: 'Recent uploads', left: 'left', resumed: 'resuming', noServer: "Can't reach the server", needToken: 'token required', wrongToken: 'wrong token',
     failedList: 'Failed: ', empty: 'Nothing yet.',
     vidNote: 'iOS may have converted these videos before upload. For originals, export unmodified files first.',
-    outboxMeta: 'Files your computer put in the Outbox', refresh: 'refresh', selectAll: 'Select all', clearSel: 'Clear',
+    myFiles: 'My files', uploadsMeta: 'Uploads from all devices', noUploads: 'No uploads here yet', uploadHint: 'Use Send on your phone, then refresh this list.',
+    outboxMeta: 'Files from the PC’s Outbox', refresh: 'refresh', selectAll: 'Select all', clearSel: 'Clear',
     emptyTitle: 'Outbox is empty', emptyText: 'On the computer, put files into the {path} folder and they appear here.',
     download: 'Download', preview: 'Open', saveTo: 'Save to Photos', shareBtn: 'Share',
     selected: 'selected', folder: 'Folder', tapAgain: 'Ready — tap Save again', tooBig: 'Too large to share at once; use Download.', fetching: 'Preparing…',
@@ -475,7 +482,8 @@ const I18N = {
     recent: 'Son yüklenenler', left: 'kaldı', resumed: 'devam', noServer: 'Sunucuya ulaşılamıyor', needToken: 'şifre gerekli', wrongToken: 'şifre yanlış',
     failedList: 'Hatalı: ', empty: 'Henüz yok.',
     vidNote: 'iOS videoları yüklemeden önce dönüştürmüş olabilir. Orijinalleri için önce değiştirilmemiş özgünleri dışa aktar.',
-    outboxMeta: 'Bilgisayarın Giden Kutusu’na koyduğu dosyalar', refresh: 'yenile', selectAll: 'Tümünü seç', clearSel: 'Temizle',
+    myFiles: 'Dosyalarım', uploadsMeta: 'Tüm cihazlardan yüklenenler', noUploads: 'Henüz dosya yok', uploadHint: 'Telefonunda Gönder’i kullan, sonra bu listeyi yenile.',
+    outboxMeta: 'PC’deki Outbox klasöründeki dosyalar', refresh: 'yenile', selectAll: 'Tümünü seç', clearSel: 'Temizle',
     emptyTitle: 'Giden kutusu boş', emptyText: 'Bilgisayarda dosyaları {path} klasörüne koy, burada görünsün.',
     download: 'İndir', preview: 'Aç', saveTo: 'Fotoğraflara Kaydet', shareBtn: 'Paylaş',
     selected: 'seçili', folder: 'Klasör', tapAgain: 'Hazır — Kaydet’e tekrar bas', tooBig: 'Tek seferde paylaşmak için çok büyük; İndir’i kullan.', fetching: 'Hazırlanıyor…',
@@ -572,24 +580,38 @@ async function loadConfig() {
       return;
     }
     $('#changeToken').classList.toggle('hidden', !CFG.tokenRequired);
-    $('#tabs').classList.toggle('single', !CFG.outbox); $('#tabReceive').classList.toggle('hidden', !CFG.outbox);
+    CFG.myFiles = !!j.myFiles && CFG.tokenRequired;
+    $('#tabReceive').classList.toggle('hidden', !CFG.outbox);
+    updateTabs(false);
     if (CFG.tokenRequired && !token) showToken(t('needToken'));
   } catch { $('#stats').textContent = t('noServer'); }
 }
+function updateTabs(owner) {
+  const files = owner && CFG.myFiles;
+  $('#tabFiles').classList.toggle('hidden', !files);
+  $('#tabs').classList.toggle('three', files && CFG.outbox);
+  $('#tabs').classList.toggle('hidden', guest || (!files && !CFG.outbox));
+}
 async function loadStats() {
   if (guest) return;
+  const requestedToken = token;
   try {
+    if (CFG.tokenRequired && !token) throw new AuthError();
     const j = await api('api/stats?album=' + encodeURIComponent(album()));
+    if (requestedToken !== token) return;
     $('#stats').textContent = `${j.count} ${t('files')} · ${fmt(j.bytes)}`;
     $('#disk').textContent = j.freeBytes == null ? '' : ' · ' + fmt(Math.max(0, j.freeBytes - j.reserve)) + ' ' + t('free');
     $('#btnText').classList.toggle('hidden', !CFG.tokenRequired || !token);
     $('#tokenCard').classList.add('hidden');
+    updateTabs(true);
     loadRecent();
   } catch (e) {
+    if (requestedToken !== token) return;
     if (e instanceof AuthError) {
       $('#btnText').classList.add('hidden');
       $('#disk').textContent = ''; lastRecent = []; renderRecent([]);
-      ob.items = []; ob.sel.clear(); ob.cache.clear(); renderOutbox();
+      updateTabs(false);
+      switchTab('send');
       showToken(token ? t('wrongToken') : t('needToken'));
     }
     else $('#stats').textContent = t('noServer');
@@ -608,14 +630,19 @@ function showToken(msg) { if (guest) { $('#stats').textContent = t('expired'); t
 
 // ------------------------------------------------------------------ tabs
 function switchTab(which) {
+  if (which === 'files' && (!CFG.myFiles || $('#tabFiles').classList.contains('hidden'))) return;
   if (which === 'receive' && !CFG.outbox) return;
+  $('#tabFiles').classList.toggle('on', which === 'files');
   $('#tabs').dataset.tab = which;
   $('#tabSend').classList.toggle('on', which === 'send'); $('#tabReceive').classList.toggle('on', which === 'receive');
-  $('#panelSend').classList.toggle('hidden', which !== 'send'); $('#panelReceive').classList.toggle('hidden', which !== 'receive');
+  $('#panelSend').classList.toggle('hidden', which !== 'send'); $('#panelReceive').classList.toggle('hidden', which === 'send');
   const p = which === 'send' ? $('#panelSend') : $('#panelReceive'); p.style.animation = 'none'; void p.offsetWidth; p.style.animation = '';
-  if (which === 'receive') loadOutbox(ob.path);
+  ob = fileView(which === 'files');
+  renderOutbox();
+  if (which !== 'send') loadOutbox(ob.path);
   if (!guest) localStorage.setItem('yolla_tab', which);
 }
+$('#tabFiles').onclick = () => switchTab('files');
 $('#tabSend').onclick = () => switchTab('send'); $('#tabReceive').onclick = () => switchTab('receive');
 
 // ------------------------------------------------------------------ upload (Send)
@@ -791,32 +818,41 @@ function render() {
   } else if (!st.running || st.paused) { $('#pSpeed').textContent = ''; $('#pEta').textContent = ''; }
 }
 
-// ------------------------------------------------------------------ Outbox (Receive)
-const ob = { path: localStorage.getItem('yolla_obpath') || '', items: [], sel: new Set(), cache: new Map() };
+// ------------------------------------------------------------------ My files and Receive
+function fileView(uploads) {
+  return { uploads, api: uploads ? 'api/files' : 'api/outbox',
+    path: uploads ? '' : localStorage.getItem('yolla_obpath') || '',
+    items: [], sel: new Set(), cache: new Map(), request: 0 };
+}
+let ob = fileView(false);
 async function loadOutbox(path) {
-  if (!CFG.outbox) return;
+  const view = ob, request = ++view.request;
   try {
-    const j = await api('api/outbox?path=' + encodeURIComponent(path || ''));
+    const j = await api(view.api + '?path=' + encodeURIComponent(path || ''));
+    if (view !== ob || request !== view.request) return;
     ob.cache.clear();
-    ob.path = j.path || ''; ob.items = j.items || []; ob.sel.clear(); localStorage.setItem('yolla_obpath', ob.path);
+    ob.path = j.path || ''; ob.items = j.items || []; ob.sel.clear(); if (!ob.uploads) localStorage.setItem('yolla_obpath', ob.path);
     renderOutbox();
   } catch (e) {
-    if (e instanceof AuthError) { showToken(t('wrongToken')); return; }
+    if (view !== ob || request !== view.request) return;
+    if (e instanceof AuthError) { updateTabs(false); switchTab('send'); showToken(t('wrongToken')); return; }
     if (path) return loadOutbox('');   // folder vanished -> back to root
     ob.items = []; renderOutbox(); toast(t('noServer'));
   }
 }
 function renderOutbox() {
-  if (!CFG.outbox) return;
+  if (!CFG.outbox && !CFG.myFiles) return;
+  $('#panelReceive .meta > span').textContent = t(ob.uploads ? 'uploadsMeta' : 'outboxMeta');
+  $('#obEmpty b').textContent = t(ob.uploads ? 'noUploads' : 'emptyTitle');
   const crumbs = $('#crumbs'); crumbs.innerHTML = '';
   const parts = ob.path ? ob.path.split('/') : [];
-  const rootBtn = document.createElement('button'); rootBtn.textContent = CFG.outboxPath.split(/[\\/]/).pop() || 'Outbox'; rootBtn.onclick = () => loadOutbox('');
+  const rootBtn = document.createElement('button'); rootBtn.textContent = ob.uploads ? t('myFiles') : CFG.outboxPath.split(/[\\/]/).pop() || 'Outbox'; rootBtn.onclick = () => loadOutbox('');
   crumbs.append(rootBtn);
   parts.forEach((seg, i) => { const s = document.createElement('span'); s.className = 'sep'; s.textContent = '/'; const b = document.createElement('button'); b.textContent = seg; b.onclick = () => loadOutbox(parts.slice(0, i + 1).join('/')); crumbs.append(s, b); });
   const ul = $('#obList'); ul.innerHTML = '';
   const files = ob.items.filter(x => !x.dir);
   $('#obEmpty').classList.toggle('hidden', ob.items.length > 0);
-  $('#emptyText').textContent = t('emptyText').replace('{path}', CFG.outboxPath);
+  $('#emptyText').textContent = ob.uploads ? t('uploadHint') : t('emptyText').replace('{path}', CFG.outboxPath);
   $('#obCount').textContent = ob.items.length ? `${ob.items.length} ${t('files_n')}` : '';
   $('#obSelectAll').classList.toggle('hidden', files.length === 0);
   $('#obSelectAll').textContent = ob.sel.size && ob.sel.size === files.length ? t('clearSel') : t('selectAll');
@@ -832,7 +868,7 @@ function renderOutbox() {
       const img = new Image();
       img.alt = ''; img.loading = 'lazy'; img.className = 'thumb';
       img.onerror = () => img.remove();
-      img.src = 'api/outbox/file?path=' + encodeURIComponent(rel(it.name));
+      img.src = ob.api + '/file?path=' + encodeURIComponent(rel(it.name));
       li.querySelector('.ic').replaceWith(img);
     }
     li.tabIndex = 0; li.setAttribute('role', 'button');
@@ -853,16 +889,17 @@ function renderOutbox() {
 const rel = name => ob.path ? ob.path + '/' + name : name;
 $('#obRefresh').onclick = e => { e.preventDefault(); loadOutbox(ob.path); };
 $('#obSelectAll').onclick = () => { const files = ob.items.filter(x => !x.dir); if (ob.sel.size === files.length) ob.sel.clear(); else files.forEach(f => ob.sel.add(f.name)); renderOutbox(); };
-$('#btnPreview').onclick = () => { const name = [...ob.sel][0]; window.open('api/outbox/file?path=' + encodeURIComponent(rel(name)), '_blank'); };
+$('#btnPreview').onclick = () => { const name = [...ob.sel][0]; window.open(ob.api + '/file?path=' + encodeURIComponent(rel(name)), '_blank'); };
 $('#btnDownload').onclick = () => {
   const names = [...ob.sel]; if (!names.length) return;
   const a = document.createElement('a');
-  a.href = names.length === 1 ? 'api/outbox/file?path=' + encodeURIComponent(rel(names[0])) + '&dl=true'
-                              : 'api/outbox/zip?' + names.map(nm => 'p=' + encodeURIComponent(rel(nm))).join('&');
+  a.href = names.length === 1 ? ob.api + '/file?path=' + encodeURIComponent(rel(names[0])) + '&dl=true'
+                              : ob.api + '/zip?' + names.map(nm => 'p=' + encodeURIComponent(rel(nm))).join('&');
   a.download = ''; document.body.append(a); a.click(); a.remove();
 };
 $('#btnShare').onclick = async () => {
   const names = [...ob.sel]; if (!names.length) return;
+  const view = ob;
   const items = names.map(nm => ob.items.find(x => x.name === nm)).filter(Boolean);
   const total = items.reduce((a, x) => a + x.bytes, 0);
   if (total > 700 * 1024 * 1024 || items.length > 30) { toast(t('tooBig')); return; }
@@ -873,9 +910,9 @@ $('#btnShare').onclick = async () => {
     for (const it of items) {
       let f = ob.cache.get(rel(it.name));
       if (!f) { fetched = true; label.textContent = t('fetching'); btn.disabled = true;
-        const r = await fetch('api/outbox/file?path=' + encodeURIComponent(rel(it.name)), { headers: hdrs() });
+        const r = await fetch(ob.api + '/file?path=' + encodeURIComponent(rel(it.name)), { headers: hdrs() });
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        const blob = await r.blob(); f = new File([blob], it.name, { type: blob.type || 'application/octet-stream' }); ob.cache.set(rel(it.name), f); }
+        const blob = await r.blob(); if (ob !== view) { btn.disabled = false; label.textContent = old; return; } f = new File([blob], it.name, { type: blob.type || 'application/octet-stream' }); ob.cache.set(rel(it.name), f); }
       files.push(f);
     }
     btn.disabled = false; label.textContent = old;
@@ -983,7 +1020,12 @@ window.addEventListener('beforeunload', e => { if (st.running) { e.preventDefaul
 applyLang();
 if (!guest) setCookie();
 window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).get('invite') !== inviteKey) location.reload(); });
-loadConfig().then(() => { if (guest) return; loadStats(); const tab = localStorage.getItem('yolla_tab'); if (tab === 'receive' && CFG.outbox) switchTab('receive'); });
+loadConfig().then(async () => {
+  if (guest || (CFG.tokenRequired && !token)) return;
+  const tab = localStorage.getItem('yolla_tab');
+  await loadStats();
+  if (tab === 'files' || tab === 'receive') switchTab(tab);
+});
 </script>
 </body>
 </html>

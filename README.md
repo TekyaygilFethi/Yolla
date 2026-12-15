@@ -43,6 +43,7 @@ It handles transfers you start yourself. It does not provide automatic backgroun
 - Streams every file to disk in 32 MB pieces. A dropped connection costs you at most one piece; re-select the same files and it resumes from the exact byte.
 - Checks SHA-256 in the browser and on disk before saving. Matching files are skipped only when the name (including a numbered copy), size and hash match. Different content gets a suffix such as `IMG_0001 (1).JPG`.
 - Preserves the last-modified timestamp supplied by the browser, where the filesystem supports it. Optional `YYYY/YYYY-MM/` subfolders use that timestamp; the app does not extract the capture date from EXIF.
+- **My files** shows uploads from all devices, including guest folders. Enable `MY_FILES=true` with a private `UPLOAD_TOKEN`. On your computer, sign in, open **My files**, refresh and select one file or several to download as a ZIP. Guests cannot browse or download.
 - **Receive** tab: put files in the `Outbox` folder on the computer and they appear on the phone. Download one, several as a ZIP, or on iPhone tap *Save to Photos* and they go straight into the gallery.
 - Select a folder on supported browsers to keep nested paths. Empty directories are omitted. Drag, drop and paste files on desktop. Switch between English and Turkish or light and dark themes.
 - Optional access token, optional size cap, optional subfolder per batch.
@@ -175,7 +176,8 @@ Environment variables. The installer writes them to `.env`.
 | `MAX_UPLOAD_MB` | `0` (no limit) | Maximum size per file in MiB. |
 | `MIN_FREE_MB` | `0` (disabled) | Space to leave on the destination volume in MiB. A rejected write returns HTTP 507. |
 | `YOLLA_PUBLIC_URL` | empty | Trusted base URL for QR codes and invitations, including any sub-path. Never put a token in it. |
-| `SHARE_DIR` | `<UPLOAD_DIR>/Outbox` | The one folder the phone may read (Receive tab). `off` disables it. |
+| `MY_FILES` | `false` | Allow password holders to browse and download existing and future files in the upload folder. Use a dedicated folder. Requires `UPLOAD_TOKEN`. |
+| `SHARE_DIR` | `<UPLOAD_DIR>/Outbox` | Folder for the Receive tab. `off` disables it. |
 | `ASPNETCORE_HTTP_PORTS` | `8080` | Port inside the container. |
 
 Compose adds `YOLLA_DIR`, `YOLLA_PORT`, `YOLLA_BIND` (`127.0.0.1` behind a local proxy), `YOLLA_IMAGE`, `PUID`/`PGID` and `COMPOSE_PROFILES=quick|cloudflare|ngrok`; see [.env.example](.env.example).
