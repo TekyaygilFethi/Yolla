@@ -16,7 +16,7 @@ echo "== publish"
 dotnet publish src/Yolla -c Release -o "$TMP/app" --nologo -v q >/dev/null
 echo "== start"
 mkdir -p "$TMP/data"
-UPLOAD_DIR="$TMP/data" UPLOAD_TOKEN=t3st MY_FILES=true GROUP_BY_DATE=true CHUNK_MB=1 MAX_UPLOAD_MB=5 ASPNETCORE_URLS="$B" \
+UPLOAD_DIR="$TMP/data" UPLOAD_TOKEN=t3st MY_FILES=true OWNER_EMAIL=owner@example.test ACCESS_TEAM=example ACCESS_AUD=test GROUP_BY_DATE=true CHUNK_MB=1 MAX_UPLOAD_MB=5 ASPNETCORE_URLS="$B" \
   dotnet "$TMP/app/Yolla.dll" >"$TMP/log" 2>&1 & PID=$!
 for _ in $(seq 1 30); do curl -fs "$B/healthz" >/dev/null 2>&1 && break; sleep 0.5; done
 curl -fs "$B/healthz" >/dev/null || { echo "server did not start"; cat "$TMP/log"; exit 1; }
@@ -76,6 +76,9 @@ check "outbox needs token"      "$(curl -s -o /dev/null -w '%{http_code}' "$B/ap
 echo "== my files"
 F="2023/2023-11/big.mp4"
 check "my files enabled" "$(curl -s "$B/api/config")" '"myFiles":true'
+check "shared password cannot trash" "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" -X POST "$B/api/files/trash?path=$F")" "403"
+check "plain email cannot trash" "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" -H 'Cf-Access-Authenticated-User-Email: owner@example.test' -X POST "$B/api/files/trash?path=$F")" "403"
+check "no delete without assertion" "$(curl -s -H "$H" "$B/api/files")" '"canTrash":false'
 check "my files needs owner" "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/files")" "401"
 check "uploads listed" "$(curl -s -H "$H" "$B/api/files?path=2023/2023-11")" '"name":"big.mp4"'
 check "outbox separate" "$(curl -s -H "$H" "$B/api/files" | grep -c Outbox)" "0"
@@ -110,6 +113,7 @@ check "guest upload"           "$(curl -s -H "$G" -H "$HASH" -X PUT -d hello "$B
 for route in "files" "files/file?path=$F" "files/zip?p=$F"; do
   check "guest denied $route" "$(curl -s -o /dev/null -w '%{http_code}' -H "$G" "$B/api/$route")" "401"
 done
+check "guest cannot trash" "$(curl -s -o /dev/null -w '%{http_code}' -H "$G" -X POST "$B/api/files/trash?path=$F")" "401"
 check "guest cannot list"      "$(curl -s -o /dev/null -w '%{http_code}' -H "$G" "$B/api/outbox")" "401"
 check "guest cannot read text" "$(curl -s -o /dev/null -w '%{http_code}' -H "$G" "$B/api/text")" "401"
 check "guest cannot invite"    "$(curl -s -o /dev/null -w '%{http_code}' -H "$G" -X POST "$B/api/invite")" "401"

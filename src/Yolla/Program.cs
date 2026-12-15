@@ -22,6 +22,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 
 // Published app: wwwroot sits next to Yolla.dll, so use that as content root no matter where it's started from.
 // `dotnet run`: wwwroot is in the project directory (the default content root), so leave it alone.
@@ -69,6 +71,10 @@ var share    = string.Equals(shareCfg, "off", StringComparison.OrdinalIgnoreCase
 if (share is not null && (IsWithin(share, root) || new DirectoryInfo(share).LinkTarget is not null))
     throw new InvalidOperationException("SHARE_DIR cannot contain the upload folder.");
 var myFiles = token is not null && EnvFlag("MY_FILES");
+var trash = Path.Combine(root, ".yolla-trash");
+var accessOwner = myFiles && Env("OWNER_EMAIL") is { } email && Env("ACCESS_TEAM") is { } team &&
+    Regex.IsMatch(team, "^[a-z0-9-]+$") && Env("ACCESS_AUD") is { } audience
+    ? new AccessOwner(email, $"https://{team}.cloudflareaccess.com", audience) : null;
 var shareInsideRoot = share is not null && IsWithin(root, share);
 var excludeFromUploads = shareInsideRoot ? share : null;
 
@@ -184,7 +190,7 @@ var statsCache = new ConcurrentDictionary<string, (DateTime at, int count, long 
 app.MapGet("/api/stats", (string? album) =>
 {
     var dir = AlbumDir(root, album);
-    if (HasLink(root, dir)) return Results.BadRequest();
+    if (IsWithin(trash, dir) || HasLink(root, dir)) return Results.BadRequest();
     if (statsCache.TryGetValue(dir, out var c) && DateTime.UtcNow - c.at < TimeSpan.FromSeconds(10))
         return Results.Ok(new { c.count, c.bytes, freeBytes = FreeBytes(root), reserve });
     long bytes = 0; var count = 0;
@@ -198,10 +204,10 @@ var recent = new ConcurrentQueue<RecentItem>();
 app.MapGet("/api/recent", (string? album, int? n) =>
 {
     var dir = AlbumDir(root, album);
-    if (HasLink(root, dir)) return Results.BadRequest();
+    if (IsWithin(trash, dir) || HasLink(root, dir)) return Results.BadRequest();
     var take = Math.Clamp(n ?? 20, 1, 200);
     var prefix = dir == root ? "" : Path.GetRelativePath(root, dir).Replace('\\', '/') + "/";
-    var mem = recent.Reverse().Where(r => r.Path.StartsWith(prefix, StringComparison.Ordinal))
+    var mem = recent.Reverse().Where(r => r.Path.StartsWith(prefix, StringComparison.Ordinal) && File.Exists(Path.Combine(root, r.Path)))
         .Select(r => new { name = r.Path[prefix.Length..], bytes = r.Bytes, modified = r.At }).Take(take).ToList();
     if (mem.Count > 0 || !Directory.Exists(dir)) return Results.Ok(mem);
     var disk = EnumerateUploads(dir, excludeFromUploads).OrderByDescending(f => f.LastWriteTimeUtc).Take(take)
@@ -226,7 +232,7 @@ string? UploadDirectory(HttpRequest req, string? album, long? mtime, string? fol
         }
     }
     if (share is not null && IsWithin(share, dir)) return null;
-    return HasLink(root, dir) ? null : dir;
+    return IsWithin(trash, dir) || HasLink(root, dir) ? null : dir;
 }
 
 app.MapGet("/api/exists", async (HttpRequest req, string name, long size, long? mtime, string? album,
@@ -363,6 +369,30 @@ var mime = new FileExtensionContentTypeProvider();
 if (share is not null) MapDownloads("/api/outbox", share, null);
 if (myFiles) MapDownloads("/api/files", root, excludeFromUploads);
 
+if (accessOwner is not null)
+{
+    app.MapPost("/api/files/trash", async (HttpRequest req, string path) =>
+    {
+        if (!req.Headers.ContainsKey("X-Upload-Token") || !await accessOwner.IsOwner(req))
+            return Results.StatusCode(403);
+        var file = ResolveInside(root, path);
+        if (file is null || (excludeFromUploads is not null && IsWithin(excludeFromUploads, file)) || !File.Exists(file))
+            return Results.NotFound();
+
+        // Unique batch directory preserves the original path without overwriting earlier copies.
+        var target = Path.Combine(trash, Guid.NewGuid().ToString("N"), Path.GetRelativePath(root, file));
+        if (HasLink(root, trash)) return Results.Conflict();
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Move(file, target, overwrite: false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Results.Conflict(); }
+        statsCache.Clear();
+        return Results.NoContent();
+    });
+}
+
 void MapDownloads(string prefix, string basePath, string? excluded)
 {
     bool Excluded(string path) => excluded is not null && IsWithin(excluded, path);
@@ -372,7 +402,7 @@ void MapDownloads(string prefix, string basePath, string? excluded)
         return full is null || Excluded(full) ? null : full;
     }
 
-    app.MapGet(prefix, (string? path) =>
+    app.MapGet(prefix, async (HttpRequest req, string? path) =>
     {
         var dir = ResolveDownload(path);
         if (dir is null || !Directory.Exists(dir)) return Results.NotFound(new { error = "no such folder" });
@@ -381,7 +411,8 @@ void MapDownloads(string prefix, string basePath, string? excluded)
             .Select(d => new { name = d.Name, dir = true, bytes = 0L, modified = d.LastWriteTimeUtc });
         var files = di.EnumerateFiles().Where(f => !f.Name.StartsWith('.') && !f.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase) && f.LinkTarget is null).OrderByDescending(f => f.LastWriteTimeUtc)
             .Select(f => new { name = f.Name, dir = false, bytes = f.Length, modified = f.LastWriteTimeUtc });
-        return Results.Ok(new { path = Path.GetRelativePath(basePath, dir) is "." ? "" : Path.GetRelativePath(basePath, dir).Replace('\\', '/'), items = folders.Concat(files) });
+        var canTrash = basePath == root && accessOwner is not null && await accessOwner.IsOwner(req);
+        return Results.Ok(new { canTrash, path = Path.GetRelativePath(basePath, dir) is "." ? "" : Path.GetRelativePath(basePath, dir).Replace('\\', '/'), items = folders.Concat(files) });
     });
 
     app.MapGet(prefix + "/file", (HttpResponse response, string path, bool? dl) =>
@@ -558,20 +589,63 @@ static string UniquePath(string dir, string name)
     }
 }
 
-static IEnumerable<FileInfo> EnumerateUploads(string dir, string? exclude) =>
+IEnumerable<FileInfo> EnumerateUploads(string dir, string? exclude) =>
     new DirectoryInfo(dir).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
-        .Where(f => !f.Name.EndsWith(".part") && (exclude is null || !f.FullName.StartsWith(exclude + Path.DirectorySeparatorChar, StringComparison.Ordinal)));
+        .Where(f => !IsWithin(trash, f.FullName) && !f.Name.EndsWith(".part") && (exclude is null || !f.FullName.StartsWith(exclude + Path.DirectorySeparatorChar, StringComparison.Ordinal)));
 
-static void CleanupStaleParts(string root, TimeSpan olderThan)
+void CleanupStaleParts(string root, TimeSpan olderThan)
 {
     try
     {
         var cutoff = DateTime.UtcNow - olderThan;
         foreach (var f in new DirectoryInfo(root).EnumerateFiles(".yolla-*.part", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
-            if (f.LastWriteTimeUtc < cutoff) { try { f.Delete(); } catch { } }
+            if (!IsWithin(trash, f.FullName) && f.LastWriteTimeUtc < cutoff) { try { f.Delete(); } catch { } }
     }
     catch { }
 }
 
 record Invitation(string Key, DateTimeOffset Expires, string Folder);
 record RecentItem(string Path, long Bytes, DateTime At);
+
+// A shared Yolla password or a plain email header is insufficient for destructive actions.
+sealed class AccessOwner(string email, string issuer, string audience)
+{
+    static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false })
+        { Timeout = TimeSpan.FromSeconds(5) };
+    readonly JsonWebTokenHandler handler = new();
+    readonly SemaphoreSlim refresh = new(1);
+    ICollection<SecurityKey>? keys;
+    DateTimeOffset retryAt;
+
+    public async Task<bool> IsOwner(HttpRequest req)
+    {
+        var assertion = req.Headers["Cf-Access-Jwt-Assertion"].ToString();
+        if (!handler.CanReadToken(assertion)) return false;
+        await refresh.WaitAsync(req.HttpContext.RequestAborted);
+        try
+        {
+            if (DateTimeOffset.UtcNow >= retryAt)
+            {
+                retryAt = DateTimeOffset.UtcNow.AddMinutes(1);
+                keys = null;
+                var json = await Client.GetStringAsync(issuer + "/cdn-cgi/access/certs");
+                keys = new JsonWebKeySet(json).GetSigningKeys();
+                retryAt = DateTimeOffset.UtcNow.AddMinutes(15);
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ArgumentException)
+        {
+            return false;
+        }
+        finally { refresh.Release(); }
+        if (keys is null) return false;
+        var result = await handler.ValidateTokenAsync(assertion, new TokenValidationParameters
+        {
+            ValidIssuer = issuer, ValidAudience = audience, ValidateIssuerSigningKey = true,
+            IssuerSigningKeys = keys, ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
+            ValidateLifetime = true, ClockSkew = TimeSpan.Zero
+        });
+        return result.IsValid && string.Equals(result.ClaimsIdentity.FindFirst("email")?.Value,
+            email, StringComparison.OrdinalIgnoreCase);
+    }
+}
