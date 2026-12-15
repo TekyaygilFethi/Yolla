@@ -16,7 +16,7 @@ echo "== publish"
 dotnet publish src/Yolla -c Release -o "$TMP/app" --nologo -v q >/dev/null
 echo "== start"
 mkdir -p "$TMP/data"
-UPLOAD_DIR="$TMP/data" UPLOAD_TOKEN=t3st GROUP_BY_DATE=true CHUNK_MB=1 MAX_UPLOAD_MB=5 ASPNETCORE_URLS="$B" \
+UPLOAD_DIR="$TMP/data" UPLOAD_TOKEN=t3st MY_FILES=true GROUP_BY_DATE=true CHUNK_MB=1 MAX_UPLOAD_MB=5 ASPNETCORE_URLS="$B" \
   dotnet "$TMP/app/Yolla.dll" >"$TMP/log" 2>&1 & PID=$!
 for _ in $(seq 1 30); do curl -fs "$B/healthz" >/dev/null 2>&1 && break; sleep 0.5; done
 curl -fs "$B/healthz" >/dev/null || { echo "server did not start"; cat "$TMP/log"; exit 1; }
@@ -73,6 +73,19 @@ check "zip streams"             "$(unzip -l "$TMP/out.zip" 2>/dev/null | grep -c
 check "zip content identical"   "$(cmp <(unzip -p "$TMP/out.zip" photo.jpg) "$TMP/data/Outbox/photo.jpg" && echo same)" "same"
 check "outbox needs token"      "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/outbox")" "401"
 
+echo "== my files"
+F="2023/2023-11/big.mp4"
+check "my files enabled" "$(curl -s "$B/api/config")" '"myFiles":true'
+check "my files needs owner" "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/files")" "401"
+check "uploads listed" "$(curl -s -H "$H" "$B/api/files?path=2023/2023-11")" '"name":"big.mp4"'
+check "outbox separate" "$(curl -s -H "$H" "$B/api/files" | grep -c Outbox)" "0"
+check "outbox excluded directly" "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" "$B/api/files/file?path=Outbox/photo.jpg")" "404"
+check "traversal rejected" "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" "$B/api/files/file?path=../big.mp4")" "404"
+check "download original" "$(curl -fs --cookie 'yolla_token=t3st' "$B/api/files/file?path=$F&dl=true" | cmp - "$TMP/big.mp4" && echo same)" "same"
+curl -fs -H "$H" "$B/api/files/zip?p=$F&p=Outbox" -o "$TMP/files.zip"
+check "zip includes only upload" "$(unzip -Z1 "$TMP/files.zip")" "$F"
+check "zip excludes outbox" "$(unzip -Z1 "$TMP/files.zip" | grep -c Outbox)" "0"
+
 echo "== verified uploads"
 HASH="X-File-SHA256: $(printf hello | sha256sum | cut -d ' ' -f1)"
 V="name=sample.txt&size=5&id=verified&folder=album%2Fsub"
@@ -94,6 +107,9 @@ echo "== guest scope"
 KEY=$(curl -fs -H "$H" -X POST "$B/api/invite" | cut -d '"' -f4)
 G="X-Yolla-Invite: $KEY"
 check "guest upload"           "$(curl -s -H "$G" -H "$HASH" -X PUT -d hello "$B/api/upload?$V&album=Outbox")" '"saved":"Guest-'
+for route in "files" "files/file?path=$F" "files/zip?p=$F"; do
+  check "guest denied $route" "$(curl -s -o /dev/null -w '%{http_code}' -H "$G" "$B/api/$route")" "401"
+done
 check "guest cannot list"      "$(curl -s -o /dev/null -w '%{http_code}' -H "$G" "$B/api/outbox")" "401"
 check "guest cannot read text" "$(curl -s -o /dev/null -w '%{http_code}' -H "$G" "$B/api/text")" "401"
 check "guest cannot invite"    "$(curl -s -o /dev/null -w '%{http_code}' -H "$G" -X POST "$B/api/invite")" "401"

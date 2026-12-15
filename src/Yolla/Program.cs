@@ -8,9 +8,10 @@
 //   POST/DELETE /api/invite  issue or revoke the current upload-only invitation
 //   GET/PUT /api/text      one temporary text shared between the owner's devices
 //   PUT  /api/upload       one chunk (or the whole file); body is raw bytes, streamed straight to disk
-//   GET  /api/outbox       list the Outbox folder (the only folder that can be read back)
+//   GET  /api/outbox       list the Outbox folder (PC to device)
 //   GET  /api/outbox/file  download / preview one Outbox file (range requests supported)
 //   GET  /api/outbox/zip   several Outbox files as one streamed ZIP
+//   GET  /api/files[/file|/zip]  optional owner access to uploads
 //   GET  /healthz          liveness probe
 //
 // Everything is configured through environment variables — see README.md.
@@ -60,13 +61,14 @@ var reserve     = EnvInt("MIN_FREE_MB", 0) * 1024L * 1024L;
 var spaceLock   = new object();
 long pendingWrites = 0;
 
-// The Outbox is the one folder the phone may read: drop files there on the PC, pick them up on the phone.
+// The Outbox is separate from uploaded files: drop files there on the PC, pick them up on the phone.
 // Default: an "Outbox" folder inside the upload folder. SHARE_DIR=off disables the Receive tab entirely.
 var shareCfg = Env("SHARE_DIR");
 var share    = string.Equals(shareCfg, "off", StringComparison.OrdinalIgnoreCase) ? null
              : Path.TrimEndingDirectorySeparator(Path.GetFullPath(shareCfg ?? Path.Combine(root, "Outbox")));
 if (share is not null && (IsWithin(share, root) || new DirectoryInfo(share).LinkTarget is not null))
     throw new InvalidOperationException("SHARE_DIR cannot contain the upload folder.");
+var myFiles = token is not null && EnvFlag("MY_FILES");
 var shareInsideRoot = share is not null && IsWithin(root, share);
 var excludeFromUploads = shareInsideRoot ? share : null;
 
@@ -146,6 +148,7 @@ app.MapGet("/api/config", () => new
     tokenRequired = token is not null,
     publicUrl = Env("YOLLA_PUBLIC_URL"),
     groupByDate,
+    myFiles,
     outbox = share is not null,
     outboxPath = share is null ? null : shareInsideRoot ? Path.GetRelativePath(root, share) : share,
 });
@@ -353,64 +356,74 @@ app.MapPut("/api/upload", async (HttpRequest req, string name, long? size, long?
     return Results.Ok(new { done = true, received, saved = rel, sha256 = actual });
 });
 
-// ---- Outbox (PC -> phone) ------------------------------------------------------------------
+// ---- Downloads ------------------------------------------------------------------
 
 var mime = new FileExtensionContentTypeProvider();
 
-app.MapGet("/api/outbox", (string? path) =>
-{
-    if (share is null) return Results.NotFound(new { error = "outbox disabled" });
-    var dir = ResolveInside(share, path);
-    if (dir is null || !Directory.Exists(dir)) return Results.NotFound(new { error = "no such folder" });
-    var di = new DirectoryInfo(dir);
-    var folders = di.EnumerateDirectories().Where(d => !d.Name.StartsWith('.') && d.LinkTarget is null).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
-        .Select(d => new { name = d.Name, dir = true, bytes = 0L, modified = d.LastWriteTimeUtc });
-    var files = di.EnumerateFiles().Where(f => !f.Name.StartsWith('.') && !f.Name.EndsWith(".part") && f.LinkTarget is null).OrderByDescending(f => f.LastWriteTimeUtc)
-        .Select(f => new { name = f.Name, dir = false, bytes = f.Length, modified = f.LastWriteTimeUtc });
-    return Results.Ok(new { path = Path.GetRelativePath(share, dir) is "." ? "" : Path.GetRelativePath(share, dir).Replace('\\', '/'), items = folders.Concat(files) });
-});
+if (share is not null) MapDownloads("/api/outbox", share, null);
+if (myFiles) MapDownloads("/api/files", root, excludeFromUploads);
 
-app.MapGet("/api/outbox/file", (HttpResponse response, string path, bool? dl) =>
+void MapDownloads(string prefix, string basePath, string? excluded)
 {
-    if (share is null) return Results.NotFound();
-    var file = ResolveInside(share, path);
-    if (file is null || !File.Exists(file) || Path.GetFileName(file).StartsWith('.')) return Results.NotFound();
-    var type = mime.TryGetContentType(file, out var t) ? t : "application/octet-stream";
-    response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'; img-src 'self'; media-src 'self'";
-    var inline = (type.StartsWith("image/") && type != "image/svg+xml") || type.StartsWith("video/") ||
-                 type.StartsWith("audio/") || type is "application/pdf" or "text/plain";
-    return Results.File(file, type, dl is true || !inline ? Path.GetFileName(file) : null, enableRangeProcessing: true);
-});
+    bool Excluded(string path) => excluded is not null && IsWithin(excluded, path);
+    string? ResolveDownload(string? path)
+    {
+        var full = ResolveInside(basePath, path);
+        return full is null || Excluded(full) ? null : full;
+    }
 
-// Streams the ZIP straight to the response; nothing is buffered. Folders are included recursively.
-app.MapGet("/api/outbox/zip", async (HttpContext ctx, string[] p) =>
-{
-    if (share is null) { ctx.Response.StatusCode = 404; return; }
-    var files = new List<string>();
-    foreach (var raw in p)
+    app.MapGet(prefix, (string? path) =>
     {
-        var full = ResolveInside(share, raw);
-        if (full is null) continue;
-        if (File.Exists(full)) files.Add(full);
-        else if (Directory.Exists(full)) files.AddRange(VisibleFiles(full));
-    }
-    files = files.Where(f => !Path.GetFileName(f).StartsWith('.') && !f.EndsWith(".part")).Distinct().ToList();
-    if (files.Count == 0) { ctx.Response.StatusCode = 404; return; }
-    ctx.Response.ContentType = "application/zip";
-    ctx.Response.Headers.ContentDisposition = $"attachment; filename=\"yolla-{DateTime.Now:yyyyMMdd-HHmm}.zip\"";
-    // ZipArchive writes its small headers synchronously; Kestrel forbids that unless told otherwise.
-    var bodyControl = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpBodyControlFeature>();
-    if (bodyControl is not null) bodyControl.AllowSynchronousIO = true;
-    using var zip = new ZipArchive(ctx.Response.Body, ZipArchiveMode.Create, leaveOpen: true);
-    foreach (var f in files)
+        var dir = ResolveDownload(path);
+        if (dir is null || !Directory.Exists(dir)) return Results.NotFound(new { error = "no such folder" });
+        var di = new DirectoryInfo(dir);
+        var folders = di.EnumerateDirectories().Where(d => !d.Name.StartsWith('.') && d.LinkTarget is null && !Excluded(d.FullName)).OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(d => new { name = d.Name, dir = true, bytes = 0L, modified = d.LastWriteTimeUtc });
+        var files = di.EnumerateFiles().Where(f => !f.Name.StartsWith('.') && !f.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase) && f.LinkTarget is null).OrderByDescending(f => f.LastWriteTimeUtc)
+            .Select(f => new { name = f.Name, dir = false, bytes = f.Length, modified = f.LastWriteTimeUtc });
+        return Results.Ok(new { path = Path.GetRelativePath(basePath, dir) is "." ? "" : Path.GetRelativePath(basePath, dir).Replace('\\', '/'), items = folders.Concat(files) });
+    });
+
+    app.MapGet(prefix + "/file", (HttpResponse response, string path, bool? dl) =>
     {
-        var entry = zip.CreateEntry(Path.GetRelativePath(share, f).Replace('\\', '/'), CompressionLevel.NoCompression);
-        entry.LastWriteTime = File.GetLastWriteTime(f);
-        await using var es = entry.Open();
-        await using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, useAsync: true);
-        await fs.CopyToAsync(es, ctx.RequestAborted);
-    }
-});
+        var file = ResolveDownload(path);
+        if (file is null || !File.Exists(file) || Path.GetFileName(file).StartsWith('.')) return Results.NotFound();
+        var type = mime.TryGetContentType(file, out var t) ? t : "application/octet-stream";
+        response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'; img-src 'self'; media-src 'self'";
+        var inline = (type.StartsWith("image/") && type != "image/svg+xml") || type.StartsWith("video/") ||
+                     type.StartsWith("audio/") || type is "application/pdf" or "text/plain";
+        return Results.File(file, type, dl is true || !inline ? Path.GetFileName(file) : null, enableRangeProcessing: true);
+    });
+
+    // Streams the ZIP straight to the response; nothing is buffered. Folders are included recursively.
+    app.MapGet(prefix + "/zip", async (HttpContext ctx, string[] p) =>
+    {
+        var files = new List<string>();
+        foreach (var raw in p)
+        {
+            var full = ResolveDownload(raw);
+            if (full is null) continue;
+            if (File.Exists(full)) files.Add(full);
+            else if (Directory.Exists(full)) files.AddRange(VisibleFiles(full, excluded));
+        }
+        files = files.Where(f => !Path.GetFileName(f).StartsWith('.') && !f.EndsWith(".part")).Distinct().ToList();
+        if (files.Count == 0) { ctx.Response.StatusCode = 404; return; }
+        ctx.Response.ContentType = "application/zip";
+        ctx.Response.Headers.ContentDisposition = $"attachment; filename=\"yolla-{DateTime.Now:yyyyMMdd-HHmm}.zip\"";
+        // ZipArchive writes its small headers synchronously; Kestrel forbids that unless told otherwise.
+        var bodyControl = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpBodyControlFeature>();
+        if (bodyControl is not null) bodyControl.AllowSynchronousIO = true;
+        using var zip = new ZipArchive(ctx.Response.Body, ZipArchiveMode.Create, leaveOpen: true);
+        foreach (var f in files)
+        {
+            var entry = zip.CreateEntry(Path.GetRelativePath(basePath, f).Replace('\\', '/'), CompressionLevel.NoCompression);
+            entry.LastWriteTime = File.GetLastWriteTime(f);
+            await using var es = entry.Open();
+            await using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, useAsync: true);
+            await fs.CopyToAsync(es, ctx.RequestAborted);
+        }
+    });
+}
 
 app.Run();
 return 0;
@@ -455,19 +468,20 @@ static string? ResolveInside(string baseDir, string? rel)
 {
     rel = (rel ?? "").Replace('\\', '/').Trim('/');
     if (rel.Length == 0) return baseDir;
-    if (rel.Split('/').Any(s => s.StartsWith('.') || s.Contains(':') || s.EndsWith(".part"))) return null;
+    if (rel.Split('/').Any(s => s.StartsWith('.') || s.Contains(':') || s.EndsWith(".part", StringComparison.OrdinalIgnoreCase))) return null;
     var full = Path.GetFullPath(Path.Combine(baseDir, rel));
     return full.StartsWith(baseDir + Path.DirectorySeparatorChar, StringComparison.Ordinal) && !HasLink(baseDir, full) ? full : null;
 }
 
-static IEnumerable<string> VisibleFiles(string dir)
+static IEnumerable<string> VisibleFiles(string dir, string? excluded)
 {
     foreach (var item in new DirectoryInfo(dir).EnumerateFileSystemInfos())
     {
-        if (item.Name.StartsWith('.') || item.LinkTarget is not null || item.Name.EndsWith(".part")) continue;
+        if (excluded is not null && IsWithin(excluded, item.FullName)) continue;
+        if (item.Name.StartsWith('.') || item.LinkTarget is not null || item.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase)) continue;
         if (item is DirectoryInfo)
         {
-            foreach (var child in VisibleFiles(item.FullName)) yield return child;
+            foreach (var child in VisibleFiles(item.FullName, excluded)) yield return child;
         }
         else yield return item.FullName;
     }

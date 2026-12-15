@@ -33,6 +33,7 @@ services:
       - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-0}
       - MIN_FREE_MB=${MIN_FREE_MB:-0}
       - YOLLA_PUBLIC_URL=${YOLLA_PUBLIC_URL:-}
+      - MY_FILES=${MY_FILES:-false}
       - SHARE_DIR=${SHARE_DIR:-/data/Outbox}
     restart: unless-stopped
 

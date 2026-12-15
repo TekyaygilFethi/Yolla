@@ -10,9 +10,7 @@ Only the latest release is supported.
 
 ## What Yolla does to stay safe
 
-- **Uploads are write-only.** Nothing that was uploaded can be read back through Yolla. The only
-  readable folder is the Outbox (`SHARE_DIR`) you fill on purpose; paths are resolved strictly inside it and
-  `SHARE_DIR=off` removes the read endpoints. `/api/recent` returns names and sizes, nothing else.
+- **Uploads are write-only by default.** With `MY_FILES=true` and a configured password, all password holders can browse and download visible files under the upload root, including existing files and guest uploads. Use a dedicated folder. Guests cannot browse or download. The separate Outbox is controlled by `SHARE_DIR`. Set it to `off` and leave `MY_FILES=false` to disable both download sources.
 - **Integrity.** Browser uploads use a SHA-256 digest of the selected file. The server verifies the temporary file before moving it. A digest checks for unintended changes. It cannot authenticate a malicious sender or guarantee what the OS passed to the browser.
 - **Guest links.** A random key authorizes uploads and duplicate checks only in its own guest folder. One invite lasts an hour at most. A replacement, revocation or restart blocks new requests with the old key. Protect the URL like a password. Cloudflare Access rules still apply.
 - **Shared text.** Devices with the owner token can read or replace one 16 KiB note held in memory. Clear it explicitly or restart the application.

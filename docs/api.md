@@ -53,7 +53,7 @@ curl -f -H "$auth" -H "$hash" "http://localhost:8080/api/exists?$q"
 - Names are reduced to their last path segment and stripped of characters Windows rejects (`<>:"/\|?*` and control characters), because the target is usually a Windows bind mount.
 - Existing files are never overwritten; collisions get ` (1)`, ` (2)`, …
 - The optional `folder` value holds the relative directory without the filename, with up to 32 slash-separated components and 1024 characters. Invalid segments are rejected. Upload destinations cannot point into the Outbox or traverse symbolic links.
-- Uploads are never served back. The only readable folder is `SHARE_DIR` (the Outbox); paths are resolved strictly inside it, hidden files are skipped. `/api/recent` returns names and sizes only. `SHARE_DIR=off` removes the read endpoints entirely.
+- `MY_FILES=true` with a configured `UPLOAD_TOKEN` enables `/api/files`, `/api/files/file` and `/api/files/zip` for password holders. They use the same parameters as the Outbox endpoints and read from the upload directory, including existing files and guest folders. Paths cannot enter the configured Outbox. Both views skip hidden entries, partial uploads and symbolic links. `SHARE_DIR=off` disables Outbox independently.
 - The token is compared in constant time; failed attempts are slowed down and, after 20 in a minute, answered with `429`.
 - Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; API responses are `Cache-Control: no-store`.
 - `MAX_UPLOAD_MB` (optional) rejects files above a size you choose with `413`, both on the declared size and while streaming.
