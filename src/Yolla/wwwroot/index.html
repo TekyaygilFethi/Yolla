@@ -444,7 +444,7 @@ const I18N = {
   en: {
     tagline: 'Phone ↔ computer', send: 'Send', receive: 'Receive', inFolder: 'Folder:', files: 'files',
     tokenTitle: 'Access token', tokenHint: 'The token set on the computer (UPLOAD_TOKEN). Save it empty to forget it on this device.', save: 'Save',
-    changeToken: 'change token',
+    sessionEnded: 'Reload to sign in with your email.', changeToken: 'change token',
     dropTitle: 'Send to your computer', dropHint: 'Choose files or drop them here.',
     pickMedia: 'Choose from gallery', pickAny: 'Choose original files', album: 'Subfolder', albumPh: 'optional, e.g. Holiday2026',
     iosNote: 'For originals on iPhone, use Export Unmodified Originals in Photos, then choose the exported files from Files.',
@@ -478,7 +478,7 @@ const I18N = {
   tr: {
     tagline: 'Telefon ↔ bilgisayar', send: 'Gönder', receive: 'Al', inFolder: 'Klasör:', files: 'dosya',
     tokenTitle: 'Erişim şifresi', tokenHint: 'Bilgisayarda ayarlanan şifre (UPLOAD_TOKEN). Boş kaydedersen bu cihazdan silinir.', save: 'Kaydet',
-    changeToken: 'şifreyi değiştir',
+    sessionEnded: 'E-postanla giriş yapmak için sayfayı yenile.', changeToken: 'şifreyi değiştir',
     dropTitle: 'Bilgisayarına gönder', dropHint: 'Dosyaları seç veya buraya bırak.',
     pickMedia: 'Galeriden seç', pickAny: 'Orijinal dosyaları seç', album: 'Alt klasör', albumPh: 'isteğe bağlı, örn. Tatil2026',
     iosNote: 'iPhone’da Fotoğraflar → Değiştirilmemiş Özgünleri Dışa Aktar yolunu izle. Ardından Dosyalar’dan seç.',
@@ -590,6 +590,8 @@ async function loadConfig() {
   try {
     const j = await api('api/config');
     CFG.chunk = j.chunkBytes || CFG.chunk; CFG.tokenRequired = !!j.tokenRequired; CFG.outbox = !!j.outbox; CFG.outboxPath = j.outboxPath || 'Outbox';
+    CFG.family = j.family === true;
+    if (CFG.family) token = '';
     CFG.publicUrl = j.publicUrl;
     CFG.maxBytes = j.maxBytes;
     $('#ver').textContent = 'v' + j.version;
@@ -600,7 +602,8 @@ async function loadConfig() {
       return;
     }
     $('#changeToken').classList.toggle('hidden', !CFG.tokenRequired);
-    CFG.myFiles = !!j.myFiles && CFG.tokenRequired;
+    CFG.myFiles = !!j.myFiles && (CFG.tokenRequired || CFG.family);
+    if (CFG.family) $('#connect').classList.add('hidden');
     $('#tabReceive').classList.toggle('hidden', !CFG.outbox);
     updateTabs(false);
     if (CFG.tokenRequired && !token) showToken(t('needToken'));
@@ -646,7 +649,7 @@ function renderRecent(items) {
     ul.insertAdjacentHTML('beforeend', `<li><span class="ic ${k === 'doc' ? 'file' : k}"><svg class="i"><use href="#${k === 'img' ? 'i-photo' : k === 'vid' ? 'i-video' : 'i-file'}"/></svg></span><span class="tx"><div class="nm">${esc(f.name)}</div><div class="sub num">${fmt(f.bytes)} · ${new Date(f.modified).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })}</div></span></li>`);
   }
 }
-function showToken(msg) { if (guest) { $('#stats').textContent = t('expired'); toast(t('expired')); return; } $('#stats').textContent = msg || t('needToken'); $('#tokenCard').classList.remove('hidden'); $('#tokenCard').classList.add('enter'); }
+function showToken(msg) { if (CFG.family && !guest) { $('#stats').textContent = t('sessionEnded'); return; } if (guest) { $('#stats').textContent = t('expired'); toast(t('expired')); return; } $('#stats').textContent = msg || t('needToken'); $('#tokenCard').classList.remove('hidden'); $('#tokenCard').classList.add('enter'); }
 
 // ------------------------------------------------------------------ tabs
 function switchTab(which) {

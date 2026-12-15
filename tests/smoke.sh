@@ -16,7 +16,7 @@ echo "== publish"
 dotnet publish src/Yolla -c Release -o "$TMP/app" --nologo -v q >/dev/null
 echo "== start"
 mkdir -p "$TMP/data"
-UPLOAD_DIR="$TMP/data" UPLOAD_TOKEN=t3st MY_FILES=true OWNER_EMAIL=owner@example.test ACCESS_TEAM=example ACCESS_AUD=test GROUP_BY_DATE=true CHUNK_MB=1 MAX_UPLOAD_MB=5 ASPNETCORE_URLS="$B" \
+UPLOAD_DIR="$TMP/data" UPLOAD_TOKEN=t3st MY_FILES=true FAMILY_EMAIL=family@example.test OWNER_EMAIL=owner@example.test ACCESS_TEAM=example ACCESS_AUD=test GROUP_BY_DATE=true CHUNK_MB=1 MAX_UPLOAD_MB=5 ASPNETCORE_URLS="$B" \
   dotnet "$TMP/app/Yolla.dll" >"$TMP/log" 2>&1 & PID=$!
 for _ in $(seq 1 30); do curl -fs "$B/healthz" >/dev/null 2>&1 && break; sleep 0.5; done
 curl -fs "$B/healthz" >/dev/null || { echo "server did not start"; cat "$TMP/log"; exit 1; }
@@ -30,6 +30,8 @@ check "page served"            "$(curl -s -o /dev/null -w '%{http_code}' "$B/")"
 check "manifest served"        "$(curl -s -o /dev/null -w '%{http_code}' "$B/manifest.webmanifest")" "200"
 check "config is public"       "$(curl -s "$B/api/config")" '"tokenRequired":true'
 check "stats needs token"      "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/stats")" "401"
+check "family email header alone rejected" "$(curl -s -o /dev/null -w '%{http_code}' -H 'Cf-Access-Authenticated-User-Email: family@example.test' "$B/api/files")" "401"
+check "invalid assertion cannot reuse password" "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" -H 'Cf-Access-Jwt-Assertion: invalid' "$B/api/text")" "403"
 check "wrong token rejected"   "$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Upload-Token: nope' "$B/api/stats")" "401"
 check "query token accepted"   "$(curl -s "$B/api/stats?token=t3st")" '"count":0'
 

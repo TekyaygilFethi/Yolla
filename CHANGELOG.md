@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0
+
+- Let one verified family email upload and download files through Cloudflare Access without the shared password. Keep trash, invitations and shared text unavailable to this role.
+
 ## 1.3.0
 
 - Add confirmed single and multiple file moves to local trash under My files. Only a configured, verified Cloudflare Access owner can move files. The feature is disabled by default.

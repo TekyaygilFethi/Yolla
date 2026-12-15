@@ -132,6 +132,12 @@ Windows paths go with forward slashes: `-v "C:/Users/you/Pictures/Yolla:/data"`.
 5. Keep the page open until you see **Verified** or **already there**. After a disconnect, select the same files and destination again to resume. Computing the hash reads each file before the upload, including large videos.
 6. **Receive** lists files placed in `Outbox`. Select one to download, or several for a ZIP. Optional **Thumbnails** loads visible JPEG, PNG, WebP and AVIF files up to 4 MiB each. The browser receives the whole image.
 
+### Family access
+
+Configure Cloudflare Access as described below. Set `FAMILY_EMAIL` to one other email in Docker Compose and allow that address in the Yolla Access policy. The family member opens Yolla with their own email code. No shared password or invitation is needed.
+
+They can upload, browse and download existing and future files in **My files** and **Receive**. They cannot move files to trash, manage invitations or access shared text. The owner still uses their own email and Yolla password. To revoke access, remove the address from both settings and end active Access sessions.
+
 ### Owner-only trash
 
 For Docker Compose, enable `MY_FILES=true`, set `UPLOAD_TOKEN` and protect the entire hostname with Cloudflare Access. Set `OWNER_EMAIL` to one email address, `ACCESS_TEAM` to the team subdomain (for example, `example` for `example.cloudflareaccess.com`) and `ACCESS_AUD` to the Yolla application's [Access audience](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).

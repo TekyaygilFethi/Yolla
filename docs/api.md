@@ -15,6 +15,8 @@ Because the id is derived from the file, resuming works after a page reload, a p
 
 When `UPLOAD_TOKEN` is set, all API routes except `/api/config` require authentication. Prefer the `X-Upload-Token` header. The query form is for legacy clients and may appear in proxy logs. The browser sets a SameSite=Strict cookie for GET requests including downloads. Creating invitations and writing shared text require the header and a configured password.
 
+When `FAMILY_EMAIL` is configured with My files and Cloudflare owner verification, the matching signed identity receives `family: true` and `tokenRequired: false` from config. The server checks each request. Family sessions allow GET for config, stats, recent, exists and both file browsers (including downloads and ZIP), plus PUT for uploads. All other API operations are denied even with the shared password. No email addresses are returned.
+
 Guests send `X-Yolla-Invite` instead of the owner token. Only the upload and existence endpoints accept this key, scoped to the invitation's directory. Guests must supply the digest on PUT. One invitation is active for one hour or until replaced, revoked or the server restarts. A request already accepted can finish. The owner can share a URL ending in `#invite=<key>`. The fragment stays in the browser and the key travels in the header. Treat the whole URL as a secret. Cloudflare Access still applies.
 
 | Method | Path | Query | Returns |

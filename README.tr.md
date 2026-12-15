@@ -136,6 +136,12 @@ Compose kullanacaksanız: `git clone`, ardından `cp .env.example .env`, dosyay�
 5. Dosyanın yanında **Doğrulandı** veya **zaten vardı** yazana kadar sayfayı açık tutun. Bağlantı koparsa aynı hedefi ve dosyaları tekrar seçin. Büyük videolarda yükleme öncesi SHA-256 hesabı nedeniyle okuma aşaması zaman alabilir.
 6. Bilgisayardaki `Outbox` klasörüne koyduğunuz dosyaları **Al** sekmesinden indirin. Birden fazla dosya seçerseniz ZIP indirilir. **Önizlemeler** seçeneği ekranda görünen ve 4 MiB'ı aşmayan JPEG, PNG, WebP ve AVIF dosyalarını tarayıcıya indirir.
 
+### Aile erişimi
+
+Aşağıdaki Cloudflare Access ayarlarını tamamlayın. Docker Compose için `FAMILY_EMAIL` değerini aile üyesinin tek e-posta adresi olarak belirleyin ve aynı adresi yalnızca Yolla'nın Access izin listesine ekleyin. Aile üyesi Yolla adresini açıp kendi e-postasına gelen kodu girer. Yolla şifresi veya davet gerekmez.
+
+Aile üyesi dosya yükleyebilir, **Dosyalarım** ve **Al** sekmelerindeki mevcut ve yeni dosyaları görebilir ve indirebilir. Dosya silemez, davet yönetemez ve ortak metne erişemez. Sahip kendi e-postası ve Yolla şifresiyle giriş yapmaya devam eder. Erişimi kaldırmak için adresi iki ayardan da çıkarın ve açık Access oturumlarını sonlandırın.
+
 ### Dosyalarım’dan silme
 
 Docker Compose ile `MY_FILES=true`, `UPLOAD_TOKEN` ve aşağıdaki üç ayarı tanımlayın. Cloudflare Access uygulaması tüm alan adını korumalıdır. [Uygulama kimliğini ve imza doğrulamasını inceleyin](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).

@@ -72,9 +72,10 @@ if (share is not null && (IsWithin(share, root) || new DirectoryInfo(share).Link
     throw new InvalidOperationException("SHARE_DIR cannot contain the upload folder.");
 var myFiles = token is not null && EnvFlag("MY_FILES");
 var trash = Path.Combine(root, ".yolla-trash");
-var accessOwner = myFiles && Env("OWNER_EMAIL") is { } email && Env("ACCESS_TEAM") is { } team &&
+var familyEmail = Env("FAMILY_EMAIL");
+var access = myFiles && Env("OWNER_EMAIL") is { } email && Env("ACCESS_TEAM") is { } team &&
     Regex.IsMatch(team, "^[a-z0-9-]+$") && Env("ACCESS_AUD") is { } audience
-    ? new AccessOwner(email, $"https://{team}.cloudflareaccess.com", audience) : null;
+    ? new AccessIdentity(email, familyEmail, $"https://{team}.cloudflareaccess.com", audience) : null;
 var shareInsideRoot = share is not null && IsWithin(root, share);
 var excludeFromUploads = shareInsideRoot ? share : null;
 
@@ -109,6 +110,23 @@ app.Use(async (ctx, next) =>
 
     var path = ctx.Request.Path;
     if (path.StartsWithSegments("/api")) ctx.Response.Headers["Cache-Control"] = "no-store";
+    if (access is not null && path.StartsWithSegments("/api") && ctx.Request.Headers.ContainsKey("Cf-Access-Jwt-Assertion"))
+    {
+        var role = await access.GetRole(ctx.Request);
+        ctx.Items["role"] = role;
+        // Never let a saved password or cookie elevate a family session.
+        if (familyEmail is not null && role != AccessRole.Owner && !ctx.Request.Headers.ContainsKey("X-Yolla-Invite"))
+        {
+            var read = HttpMethods.IsGet(ctx.Request.Method) &&
+                (path == "/api/config" || path == "/api/stats" || path == "/api/recent" || path == "/api/exists" ||
+                 path == "/api/files" || path == "/api/files/file" || path == "/api/files/zip" ||
+                 path == "/api/outbox" || path == "/api/outbox/file" || path == "/api/outbox/zip");
+            var upload = HttpMethods.IsPut(ctx.Request.Method) && path == "/api/upload";
+            if (role == AccessRole.Family && (read || upload)) { await next(); return; }
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+    }
     if (token is not null && path.StartsWithSegments("/api") && path != "/api/config")
     {
         var guestKey = ctx.Request.Headers["X-Yolla-Invite"].FirstOrDefault();
@@ -145,13 +163,14 @@ app.UseStaticFiles();
 
 app.MapGet("/healthz", () => Results.Text("ok"));
 
-app.MapGet("/api/config", () => new
+app.MapGet("/api/config", (HttpContext ctx) => new
 {
     name = "Yolla",
     version,
     chunkBytes = (long)chunkMb * 1024 * 1024,
     maxBytes = maxUploadMb > 0 ? maxBytes : 0,
-    tokenRequired = token is not null,
+    tokenRequired = token is not null && ctx.Items["role"] is not AccessRole.Family,
+    family = ctx.Items["role"] is AccessRole.Family,
     publicUrl = Env("YOLLA_PUBLIC_URL"),
     groupByDate,
     myFiles,
@@ -369,11 +388,11 @@ var mime = new FileExtensionContentTypeProvider();
 if (share is not null) MapDownloads("/api/outbox", share, null);
 if (myFiles) MapDownloads("/api/files", root, excludeFromUploads);
 
-if (accessOwner is not null)
+if (access is not null)
 {
-    app.MapPost("/api/files/trash", async (HttpRequest req, string path) =>
+    app.MapPost("/api/files/trash", (HttpRequest req, string path) =>
     {
-        if (!req.Headers.ContainsKey("X-Upload-Token") || !await accessOwner.IsOwner(req))
+        if (!req.Headers.ContainsKey("X-Upload-Token") || req.HttpContext.Items["role"] is not AccessRole.Owner)
             return Results.StatusCode(403);
         var file = ResolveInside(root, path);
         if (file is null || (excludeFromUploads is not null && IsWithin(excludeFromUploads, file)) || !File.Exists(file))
@@ -402,7 +421,7 @@ void MapDownloads(string prefix, string basePath, string? excluded)
         return full is null || Excluded(full) ? null : full;
     }
 
-    app.MapGet(prefix, async (HttpRequest req, string? path) =>
+    app.MapGet(prefix, (HttpRequest req, string? path) =>
     {
         var dir = ResolveDownload(path);
         if (dir is null || !Directory.Exists(dir)) return Results.NotFound(new { error = "no such folder" });
@@ -411,7 +430,7 @@ void MapDownloads(string prefix, string basePath, string? excluded)
             .Select(d => new { name = d.Name, dir = true, bytes = 0L, modified = d.LastWriteTimeUtc });
         var files = di.EnumerateFiles().Where(f => !f.Name.StartsWith('.') && !f.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase) && f.LinkTarget is null).OrderByDescending(f => f.LastWriteTimeUtc)
             .Select(f => new { name = f.Name, dir = false, bytes = f.Length, modified = f.LastWriteTimeUtc });
-        var canTrash = basePath == root && accessOwner is not null && await accessOwner.IsOwner(req);
+        var canTrash = basePath == root && req.HttpContext.Items["role"] is AccessRole.Owner;
         return Results.Ok(new { canTrash, path = Path.GetRelativePath(basePath, dir) is "." ? "" : Path.GetRelativePath(basePath, dir).Replace('\\', '/'), items = folders.Concat(files) });
     });
 
@@ -608,7 +627,9 @@ record Invitation(string Key, DateTimeOffset Expires, string Folder);
 record RecentItem(string Path, long Bytes, DateTime At);
 
 // A shared Yolla password or a plain email header is insufficient for destructive actions.
-sealed class AccessOwner(string email, string issuer, string audience)
+enum AccessRole { None, Owner, Family }
+
+sealed class AccessIdentity(string email, string? family, string issuer, string audience)
 {
     static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false })
         { Timeout = TimeSpan.FromSeconds(5) };
@@ -617,10 +638,10 @@ sealed class AccessOwner(string email, string issuer, string audience)
     ICollection<SecurityKey>? keys;
     DateTimeOffset retryAt;
 
-    public async Task<bool> IsOwner(HttpRequest req)
+    public async Task<AccessRole> GetRole(HttpRequest req)
     {
         var assertion = req.Headers["Cf-Access-Jwt-Assertion"].ToString();
-        if (!handler.CanReadToken(assertion)) return false;
+        if (!handler.CanReadToken(assertion)) return AccessRole.None;
         await refresh.WaitAsync(req.HttpContext.RequestAborted);
         try
         {
@@ -635,17 +656,20 @@ sealed class AccessOwner(string email, string issuer, string audience)
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ArgumentException)
         {
-            return false;
+            return AccessRole.None;
         }
         finally { refresh.Release(); }
-        if (keys is null) return false;
+        if (keys is null) return AccessRole.None;
         var result = await handler.ValidateTokenAsync(assertion, new TokenValidationParameters
         {
             ValidIssuer = issuer, ValidAudience = audience, ValidateIssuerSigningKey = true,
             IssuerSigningKeys = keys, ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
             ValidateLifetime = true, ClockSkew = TimeSpan.Zero
         });
-        return result.IsValid && string.Equals(result.ClaimsIdentity.FindFirst("email")?.Value,
-            email, StringComparison.OrdinalIgnoreCase);
+        if (!result.IsValid) return AccessRole.None;
+        var address = result.ClaimsIdentity.FindFirst("email")?.Value;
+        if (string.IsNullOrEmpty(address)) return AccessRole.None;
+        if (address.Equals(email, StringComparison.OrdinalIgnoreCase)) return AccessRole.Owner;
+        return address.Equals(family, StringComparison.OrdinalIgnoreCase) ? AccessRole.Family : AccessRole.None;
     }
 }
